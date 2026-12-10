@@ -676,7 +676,11 @@ class Lidar2D:
         if not cache_hit:
             disk = _sl.buffer(_sl.points([ox, oy]), self.range_max)
             scene = self._scene
-            obj_hits = scene.GeometryTree.query(disk, predicate="intersects")
+            tree = scene.GeometryTree
+            # An empty scene has no spatial index: nothing can be hit.
+            obj_hits = (
+                tree.query(disk, predicate="intersects") if tree is not None else []
+            )
             ss_list, se_list = [], []
             for obj_idx in obj_hits:
                 obj = scene.objects[obj_idx]
@@ -702,11 +706,11 @@ class Lidar2D:
             ranges = np.full(self.number, self.range_max, dtype=np.float64)
         elif self._omp_cast is not None:
             ranges, _ = self._omp_cast(
-                origin, directions, seg_start, seg_end, self.range_max
+                origin_2d, directions, seg_start, seg_end, self.range_max
             )
         else:
             ranges, _ = cast_ray_segments(
-                origin, directions, seg_start, seg_end, self.range_max
+                origin_2d, directions, seg_start, seg_end, self.range_max
             )
 
         if self.noise:
