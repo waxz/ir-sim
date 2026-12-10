@@ -19,6 +19,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import tempfile
 from pathlib import Path
@@ -37,7 +38,8 @@ from warehouse import (
 
 import irsim
 
-POLICIES = ("none", "independent", "random", "active")
+POLICIES = ("none", "independent", "random", "follow", "active", "active_la")
+DISPATCH = {"follow": "follow", "active": "greedy", "active_la": "lookahead"}
 N_TASK, N_SUP = 3, 3  # overridden by configure()
 N = N_TASK + N_SUP
 DT = 0.1
@@ -179,9 +181,9 @@ def run_episode(policy: str, seed: int, duration: float, render: bool = False) -
         for i in range(N_TASK):
             if fol[i].arrived:
                 fol[i].set_goal(grid, pos[i], rand_pt(sparse_pts))
-        if policy == "active":
+        if policy in DISPATCH:
             if k % REPLAN_PERIOD == 0:
-                plan_active(grid, occ, est, pos, fol, rng, dock_pts)
+                plan_active(grid, occ, est, pos, fol, rng, dock_pts, DISPATCH[policy])
             anchoring = sum(
                 1
                 for s in range(N_SUP)
@@ -276,8 +278,28 @@ def run_episode(policy: str, seed: int, duration: float, render: bool = False) -
     }
 
 
-def plan_active(grid, occ, est, pos, fol, rng, dock_pts) -> None:
-    """Greedy mobile-anchor dispatch driven by predicted covariance reduction."""
+def predict_target(est_pt, true_pt, path, ahead):
+    """Estimated target position after it walks ``ahead`` metres along its planned
+    path (task robots are assumed to broadcast their path)."""
+    pts = [true_pt, *path]
+    walked = 0.0
+    for a, b in itertools.pairwise(pts):
+        seg = float(np.linalg.norm(b - a))
+        if walked + seg >= ahead:
+            p = a + (b - a) * (ahead - walked) / max(seg, 1e-9)
+            return est_pt + (p - true_pt)
+        walked += seg
+    return est_pt + (pts[-1] - true_pt)
+
+
+def plan_active(grid, occ, est, pos, fol, rng, dock_pts, mode="greedy") -> None:
+    """Mobile-anchor dispatch.
+
+    ``greedy``: maximise predicted covariance reduction at the target's current
+    position minus a travel-time cost.  ``lookahead``: evaluate each candidate
+    against where the target will be when the support arrives, using the target's
+    planned path.  ``follow``: ignore information gain; go to the nearest cell
+    with line of sight 1.5-4 m from the most uncertain target."""
     tasks = sorted(range(N_TASK), key=lambda t: -np.trace(est.cov(t)))
     free_sup = []
     for s in range(N_SUP):
@@ -298,9 +320,15 @@ def plan_active(grid, occ, est, pos, fol, rng, dock_pts) -> None:
     for t in needy:
         pt = est.pos(t)
         Pt = est.cov(t)
-        near = np.argwhere(
-            grid.free & (np.hypot(grid.X - pt[0], grid.Y - pt[1]) < PLAN_RANGE)
-        )
+        centres = [pt]
+        if mode == "lookahead":
+            centres += [
+                predict_target(pt, pos[t], fol[t].path, a) for a in (5.0, 10.0, 15.0)
+            ]
+        mask = np.zeros_like(grid.free)
+        for c0 in centres:
+            mask |= np.hypot(grid.X - c0[0], grid.Y - c0[1]) < PLAN_RANGE
+        near = np.argwhere(grid.free & mask)
         near = near[:: max(1, len(near) // 120)]
         for s in free_sup:
             i = N_TASK + s
@@ -312,8 +340,20 @@ def plan_active(grid, occ, est, pos, fol, rng, dock_pts) -> None:
                 if not np.isfinite(dist[c]):
                     continue
                 xy = grid.xy(c)
-                d = np.linalg.norm(xy - pt)
-                if d > PLAN_RANGE or not occ.clear(xy, pt, pos, (i, t)):
+                tgt = pt
+                if mode == "lookahead":
+                    tgt = predict_target(
+                        pt, pos[t], fol[t].path, min(15.0, float(dist[c]))
+                    )
+                d = np.linalg.norm(xy - tgt)
+                if mode == "follow":
+                    if not (1.5 <= d <= 4.0) or not occ.clear(xy, tgt, pos, (i, t)):
+                        continue
+                    score = 100.0 - dist[c] / VMAX  # nearest viewpoint wins
+                    if best is None or score > best[0]:
+                        best = (score, s, t, xy)
+                    continue
+                if d > PLAN_RANGE or not occ.clear(xy, tgt, pos, (i, t)):
                     continue
                 gain = np.trace(Pt) - posterior_trace(Pt, Ps, sigma_rel(d))
                 score = gain - LAMBDA_T * dist[c] / VMAX
