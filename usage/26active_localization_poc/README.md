@@ -97,6 +97,47 @@ What this shows, and what it does not:
   still 7-38 steps per run for every policy including `none`, so the follower is not
   fully collision-free. This does not differ systematically between policies.
 
-Next experiments worth running: a planner that looks ahead along the target's route,
-more cluttered layouts with blocked cross aisles (where random roaming should do worse),
-longer runs, and a collision-free multi-robot controller.
+## Follow-up: lookahead and "follow" policies
+
+Two policies were added after the results above (`--policy follow|active_la`):
+
+- `follow`: no information gain; go to the nearest cell with line of sight 1.5-4 m from
+  the most uncertain task robot.
+- `active_la`: the greedy planner, but each candidate viewpoint is scored against where
+  the target will be when the support robot *arrives*, using the target's planned path
+  (task robots are assumed to broadcast their paths, which `random` and `active` do not use).
+  The literature points the same way: a two-step lookahead removed most of the failures of
+  a greedy planner in Zhang et al. (arXiv 2212.14554).
+
+Paired RMSE difference versus `random` (negative favours the policy), mean ± standard
+error, with the number of seeds where it was better. `new seeds` are 10-29 and were run
+*after* the idea was formed on seeds 0-9; `all` pools seeds 0-29.
+
+| team | `active_la` new seeds (n=20) | `active_la` all (n=30) | `active` all (n=30) |
+|---|---|---|---|
+| 3+3 | -0.014 ± 0.025 (12/20) | -0.020 ± 0.018 (19/30) | +0.007 ± 0.018 |
+| 3+1 | -0.006 ± 0.033 (8/20) | -0.019 ± 0.027 (14/30) | -0.036 ± 0.026 |
+| 5+2 | -0.039 ± 0.022 (12/20) | -0.048 ± 0.017 (20/30) | -0.030 ± 0.017 |
+| 5+1 | -0.087 ± 0.035 (12/20) | -0.091 ± 0.025 (20/30) | -0.047 ± 0.027 |
+
+- With 5 task robots, lookahead beats random roaming: about -0.05 m (5+2) and -0.09 m
+  (5+1) over 30 seeds, 2.9 and 3.6 standard errors. On the fresh seeds alone the effect is
+  1.7 and 2.5 standard errors, so it is suggestive, not settled. Eight comparisons were
+  looked at, so one near 2.5 is not strong evidence on its own.
+- With 3 task robots there is no detectable difference from random roaming.
+- Greedy `active` is still not distinguishable from random (all four teams under 2 SE).
+- `follow` was only run on seeds 0-9: better than random in 5+1 (-0.078 ± 0.029), not
+  elsewhere. It does not use path broadcast, so the gain there is not just information.
+- Lookahead support robots travel about 30 % less than random roamers (55-62 m against
+  82-87 m per run), but robot-robot contact steps are slightly higher than for random
+  roaming in every team (for example 48 against 34 in 5+2), and 5+2 had rack contact steps
+  (6.9 on average) where random had none.
+
+Caveats: the planner constants were tuned on seeds 100-103 for the greedy planner only;
+`active_la` shares them untuned. Lookahead uses information (task paths) that random roaming
+does not, so the comparison is "informed dispatch versus uninformed roaming".
+
+Next experiments worth running: an oracle or exhaustive-placement reference to show how
+much headroom remains, more cluttered layouts with blocked cross aisles, larger task teams,
+a collision-free multi-robot controller, and a decentralised estimator in place of the joint
+filter.
