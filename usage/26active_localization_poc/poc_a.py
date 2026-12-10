@@ -29,6 +29,7 @@ import numpy as np
 from estimator import JointEKF, posterior_trace
 from warehouse import (
     DOCK_X,
+    ROBOT_R,
     Grid,
     Occluders,
     write_world_yaml,
@@ -37,7 +38,7 @@ from warehouse import (
 import irsim
 
 POLICIES = ("none", "independent", "random", "active")
-N_TASK, N_SUP = 3, 3
+N_TASK, N_SUP = 3, 3  # overridden by configure()
 N = N_TASK + N_SUP
 DT = 0.1
 VMAX = 1.0
@@ -48,6 +49,20 @@ SIG_ABS = 0.05
 HELP_THRESH = 0.05  # task-robot trace (m^2) above which help is requested
 SELF_THRESH = 0.30  # support-robot trace above which it returns to the dock
 LAMBDA_T = 0.002  # planner cost per second of travel (m^2 / s)
+
+
+def configure(n_task: int, n_sup: int) -> None:
+    """Set the team size (module-level so helper functions share it)."""
+    global N_TASK, N_SUP, N
+    N_TASK, N_SUP = n_task, n_sup
+    N = n_task + n_sup
+
+
+def start_positions() -> np.ndarray:
+    """Tasks start at the dock edge, supports deeper in the dock, spread in y."""
+    ty = np.linspace(2.5, 17.5, N_TASK) if N_TASK > 1 else [10.0]
+    sy = np.linspace(3.5, 16.5, N_SUP) if N_SUP > 1 else [10.0]
+    return np.array([[6.0, y] for y in ty] + [[2.5, y] for y in sy])
 
 
 def sigma_rel(d: float) -> float:
@@ -71,21 +86,37 @@ class Follower:
     def arrived(self) -> bool:
         return self.goal is None or not self.path
 
-    def cmd(self, pos: np.ndarray, others: np.ndarray) -> np.ndarray:
+    def cmd(
+        self, pos: np.ndarray, others: np.ndarray, grid: Grid, yield_to: np.ndarray
+    ) -> np.ndarray:
+        """Velocity command.  ``yield_to`` are higher-priority teammates: stop when
+        one is closer than 0.8 m and ahead.  Teammate repulsion is only applied if
+        the resulting step stays in a free (inflated) grid cell, so it never pushes
+        a robot into a rack."""
         while self.path and np.linalg.norm(self.path[0] - pos) < 0.3:
             self.path.pop(0)
         if not self.path:
-            v = np.zeros(2)
+            v_path = np.zeros(2)
         else:
             d = self.path[0] - pos
-            v = VMAX * d / max(np.linalg.norm(d), 1e-6)
+            v_path = VMAX * d / max(np.linalg.norm(d), 1e-6)
             if len(self.path) == 1:
-                v *= min(1.0, np.linalg.norm(d) / 1.0)
+                v_path *= min(1.0, np.linalg.norm(d) / 1.0)
+        v_rep = np.zeros(2)
         for q in others:  # teammate repulsion
             r = pos - q
             n = np.linalg.norm(r)
             if 1e-6 < n < 1.0:
-                v += 0.8 * (1.0 - n) * r / n
+                v_rep += 0.8 * (1.0 - n) * r / n
+        v = v_path + v_rep
+        i, j = grid.cell(pos + 0.4 * v)
+        if not grid.free[i, j]:
+            v = v_path  # repulsion would leave the free space
+        for q in yield_to:
+            r = q - pos
+            n = np.linalg.norm(r)
+            if n < 0.8 and float(v @ r) > 0:
+                return np.zeros(2)  # lower-priority robot waits
         nv = np.linalg.norm(v)
         return v if nv <= 1.2 else v * 1.2 / nv
 
@@ -94,9 +125,7 @@ def run_episode(policy: str, seed: int, duration: float, render: bool = False) -
     rng = np.random.default_rng(seed)
     steps = int(duration / DT)
 
-    starts = np.array(
-        [[6.0, 3.0], [6.0, 10.0], [6.0, 17.0], [2.5, 4.0], [2.5, 10.0], [2.5, 16.0]]
-    )
+    starts = start_positions()
     with tempfile.TemporaryDirectory() as d:
         yml = Path(d) / "warehouse.yaml"
         write_world_yaml(yml, starts)
@@ -133,7 +162,7 @@ def run_episode(policy: str, seed: int, duration: float, render: bool = False) -
     nees = []
     obs_hits = np.zeros((steps, N), bool)
     last_obs = np.full(N, -1e9)
-    collisions = 0
+    rack_hits = robot_hits = 0
     sup_dist = np.zeros(N_SUP)
     anchor_time = 0
 
@@ -174,14 +203,23 @@ def run_episode(policy: str, seed: int, duration: float, render: bool = False) -
         acts = []
         for i in range(N):
             others = np.delete(pos, i, axis=0)
-            acts.append(fol[i].cmd(pos[i], others))
+            acts.append(fol[i].cmd(pos[i], others, grid, pos[:i]))
         env.step(action=[a.reshape(2, 1) for a in acts], action_id=list(range(N)))
         new = np.array([r.state[:2, 0] for r in robots])
         vel = (new - truth) / DT
         for s in range(N_SUP):
             sup_dist[s] += np.linalg.norm(new[N_TASK + s] - truth[N_TASK + s])
         truth = new
-        collisions += sum(1 for r in robots if r.collision_flag)
+        rack_hits += sum(occ.hits_static(p) for p in truth)
+        robot_hits += (
+            int(
+                np.sum(
+                    np.linalg.norm(truth[:, None] - truth[None], axis=2) < 2 * ROBOT_R
+                )
+                - N
+            )
+            // 2
+        )
 
         # ---- sense + estimate ------------------------------------------------
         u = vel * (1 + scale[:, None]) + bias + rng.normal(0, sig_w, (N, 2))
@@ -232,7 +270,8 @@ def run_episode(policy: str, seed: int, duration: float, render: bool = False) -
         "task_nees": float(np.mean(nees)),  # consistent filter: ~2 (2-DOF)
         "support_travel_m": float(sup_dist.mean()),
         "anchor_frac": anchor_time / (steps * N_SUP),
-        "collision_steps": int(collisions),
+        "rack_collision_steps": int(rack_hits),
+        "robot_collision_steps": int(robot_hits),
         "err_series": err[:, task].mean(axis=1).tolist(),
     }
 
@@ -311,7 +350,8 @@ def summarise(results: list[dict]) -> dict:
         "task_nees",
         "support_travel_m",
         "anchor_frac",
-        "collision_steps",
+        "rack_collision_steps",
+        "robot_collision_steps",
     ]
     out = {}
     for p in POLICIES:
@@ -333,12 +373,17 @@ def main() -> None:
     ap.add_argument("--seeds", type=int, default=5)
     ap.add_argument("--duration", type=float, default=90.0)
     ap.add_argument("--policy", choices=(*POLICIES, "all"), default="all")
+    ap.add_argument("--n-task", type=int, default=3)
+    ap.add_argument("--n-support", type=int, default=3)
     ap.add_argument("--render", action="store_true")
     ap.add_argument("--out", type=Path, default=Path(__file__).parent / "results")
     a = ap.parse_args()
     if not a.render:
         matplotlib.use("Agg")
-    a.out.mkdir(exist_ok=True)
+    configure(a.n_task, a.n_support)
+    if a.out == Path(__file__).parent / "results":
+        a.out = a.out / f"t{a.n_task}_s{a.n_support}"
+    a.out.mkdir(parents=True, exist_ok=True)
 
     pols = POLICIES if a.policy == "all" else (a.policy,)
     results = []
@@ -349,7 +394,7 @@ def main() -> None:
             print(
                 f"{p:12s} seed {s}: task RMSE {r['task_rmse']:.2f} m, "
                 f"trace {r['task_mean_trace']:.2f}, NEES {r['task_nees']:.1f}, "
-                f"coll {r['collision_steps']}",
+                f"rack/robot coll {r['rack_collision_steps']}/{r['robot_collision_steps']}",
                 flush=True,
             )
 
@@ -375,7 +420,7 @@ def main() -> None:
             f"{m['task_mean_trace'][0]:.2f}±{m['task_mean_trace'][1]:.2f}       "
             f"{m['task_obs_coverage'][0]:.2f}        {m['task_nees'][0]:5.1f}  "
             f"{m['support_travel_m'][0]:7.1f}          {m['anchor_frac'][0]:.2f}"
-            f"        {m['collision_steps'][0]:.0f}"
+            f"        {m['rack_collision_steps'][0]:.0f}/{m['robot_collision_steps'][0]:.0f}"
         )
 
     plot(results, a.out / "error_vs_time.png", a.duration)

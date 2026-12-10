@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import shapely
 import yaml
-from shapely.geometry import LineString
+from shapely.geometry import LineString, Point
 from shapely.prepared import prep
 
 WORLD_W, WORLD_H = 40.0, 20.0
@@ -70,6 +70,10 @@ class Occluders:
 
     def __init__(self, static_geoms: list) -> None:
         self._union = prep(shapely.union_all(static_geoms))
+
+    def hits_static(self, p: np.ndarray) -> bool:
+        """True if a robot disc at ``p`` overlaps a rack."""
+        return bool(self._union.intersects(Point(p).buffer(ROBOT_R)))
 
     def clear(self, a: np.ndarray, b: np.ndarray, robots: np.ndarray, skip=()) -> bool:
         if self._union.intersects(LineString([a, b])):
