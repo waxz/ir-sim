@@ -411,6 +411,7 @@ def summarise(results: list[dict]) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=5)
+    ap.add_argument("--seed-start", type=int, default=0)
     ap.add_argument("--duration", type=float, default=90.0)
     ap.add_argument("--policy", choices=(*POLICIES, "all"), default="all")
     ap.add_argument("--n-task", type=int, default=3)
@@ -428,7 +429,7 @@ def main() -> None:
     pols = POLICIES if a.policy == "all" else (a.policy,)
     results = []
     for p in pols:
-        for s in range(a.seeds):
+        for s in range(a.seed_start, a.seed_start + a.seeds):
             r = run_episode(p, s, a.duration, a.render)
             results.append(r)
             print(
