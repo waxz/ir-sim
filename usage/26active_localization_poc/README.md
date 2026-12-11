@@ -141,3 +141,23 @@ Next experiments worth running: an oracle or exhaustive-placement reference to s
 much headroom remains, more cluttered layouts with blocked cross aisles, larger task teams,
 a collision-free multi-robot controller, and a decentralised estimator in place of the joint
 filter.
+
+## Headroom reference: `oracle` policy
+
+`oracle` uses the lookahead dispatcher but also gives support robots an absolute
+fix everywhere, so supports never drift. It is **not realisable**; it only bounds
+how much is left to gain from better dispatch and better anchors. 30 seeds
+(0–29), task-robot RMSE (m), paired differences as mean ± standard error
+(wins/n for the first policy):
+
+| team (task+support) | random | active_la | oracle | oracle − random | oracle − active_la | oracle travel (m) | anchor frac. |
+|---|---|---|---|---|---|---|---|
+| 3+3 | 0.280 | 0.260 | 0.227 | −0.053 ± 0.020 (21/30) | −0.033 ± 0.011 | 54 | 0.30 |
+| 3+1 | 0.383 | 0.364 | 0.251 | −0.132 ± 0.018 (28/30) | −0.113 ± 0.020 | 71 | 0.55 |
+| 5+2 | 0.280 | 0.232 | 0.210 | −0.071 ± 0.019 (22/30) | −0.022 ± 0.007 | 63 | 0.38 |
+| 5+1 | 0.357 | 0.267 | 0.216 | −0.142 ± 0.025 (27/30) | −0.051 ± 0.011 | 68 | 0.51 |
+
+Most of the remaining gap comes from support-robot drift, and it is largest with
+a single support. Caveats: lookahead was designed after seeing seeds 0–9
+(confirmed on 10–29); several comparisons were run, so no multiplicity
+correction; navigation uses true positions; this is a 2-D EKF sim, not LIO.
