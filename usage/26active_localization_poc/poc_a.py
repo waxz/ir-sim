@@ -38,8 +38,15 @@ from warehouse import (
 
 import irsim
 
-POLICIES = ("none", "independent", "random", "follow", "active", "active_la")
-DISPATCH = {"follow": "follow", "active": "greedy", "active_la": "lookahead"}
+POLICIES = ("none", "independent", "random", "follow", "active", "active_la", "oracle")
+# ``oracle`` = lookahead dispatch plus support robots that get an absolute fix
+# everywhere (anchors never drift): a headroom reference, not a realistic policy.
+DISPATCH = {
+    "follow": "follow",
+    "active": "greedy",
+    "active_la": "lookahead",
+    "oracle": "lookahead",
+}
 N_TASK, N_SUP = 3, 3  # overridden by configure()
 N = N_TASK + N_SUP
 DT = 0.1
@@ -229,7 +236,7 @@ def run_episode(policy: str, seed: int, duration: float, render: bool = False) -
 
         if k % ABS_PERIOD == 0:
             for i in range(N):
-                if truth[i, 0] < DOCK_X:
+                if truth[i, 0] < DOCK_X or (policy == "oracle" and i >= N_TASK):
                     est.update_abs(i, truth[i] + rng.normal(0, SIG_ABS, 2), SIG_ABS)
 
         if policy != "none" and k % OBS_PERIOD == 0:
