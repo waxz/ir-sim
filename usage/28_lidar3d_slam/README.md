@@ -123,3 +123,33 @@ What the runs show:
   nothing recovers it; the back end cannot help a trajectory that left the map.
 - With this clean simulator the front end alone is already good on the first lap (3.6 cm drift at L1), so the
   back end's gain is measured on the degraded settings above, not on L1.
+
+## Real data: MOLA Husky fragment
+
+`real_husky.py` runs the pipeline on a real recording: Clearpath Husky outdoors with an Ouster (17.3k points per sweep,
+per-point time), 60 sweeps at 2 Hz, platform wheel odometry at 18 Hz, and a ground truth from registering each sweep to
+a map (3 cm / 0.2 deg standing still). Source: `MOLAorg/mola_test_datasets`, `datasets/ual/husky_benches` (BSD-3
+repository; the data keeps its authors' licence). The robot stands still for 18 s, then moves 1.8 m (a short
+manoeuvre with a 20 deg turn) in a scene that constrains the position along a long wall only weakly. The 2 Hz
+decimation is handled in the loader: odometry is the motion over the 0.5 s interval and the point times are scaled so
+the deskew uses a fraction of it. No loops exist, so only the front end is exercised.
+
+| config (Python and C++ agree to 0.1 cm) | ATE first-pose / rigid | RPE per sweep |
+|---|---|---|
+| wheel + deskew | 7.9 / 7.4 cm | 6.3 cm, 1.28 deg |
+| wheel, no deskew | 7.7 / 7.2 cm | 6.2 cm, 1.26 deg |
+| ICP only (identity prediction) | 15.8 / 14.7 cm | 8.5 cm, 2.1 deg |
+| constant velocity | 54 / 45 cm | 10.7 cm, 2.4 deg |
+| wheel odometry alone | 8.1 / 7.4 cm | 6.0 cm, 1.30 deg |
+
+Reading it:
+
+- **The tracker runs on real Ouster data** without a rejected match or a parameter change from the simulator.
+- **The ground truth, not the tracker, limits these ATE numbers.** The same-size error (7-8 cm) appears for the
+  odometry alone. A check that needs no ground truth, the median plane residual of each sweep against its
+  neighbours under a trajectory, gives 5.4 cm for the ground truth, 1.2 cm for the odometry and 0.9 cm for the SLAM
+  pose: the SLAM trajectory places the sweeps most consistently, and the "ground truth" is the least consistent with
+  the sweeps themselves (it comes from a map registration, whose offsets are not the sweep-to-sweep geometry).
+- **Deskew has no measurable effect here** (0.5 s sweeps at 2 Hz decimation, speeds below 0.4 m/s, turn rates
+  below 40 deg/s), unlike the simulator where it cut the lap drift. Not tested: fast motion, loops, a larger
+  real sequence (Newer College quad-easy is 10.8 GB and was not downloaded), and the back end on real data.
