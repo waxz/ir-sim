@@ -44,6 +44,8 @@ class SlamPipeline:
         backend: dict | bool | None = None,
         deskew_passes=1,
         max_correction=(1.0, 0.35),
+        lost="stop",
+        init_speed_max=0.0,
     ):
         cfg = dict(DEFAULT)
         for k, v in (modules or {}).items():
@@ -66,8 +68,10 @@ class SlamPipeline:
         self.passes = deskew_passes
         self.max_corr = max_correction  # a match further than this (m, rad) from the prediction is rejected
         self.rejected = 0
+        self.init_speed_max = init_speed_max  # >0: the second sweep tries forward steps 0..max (m) and keeps the best fit
+        self.lost = lost  # when the match is lost: "stop" (assume at rest) or "coast" (keep the predicted motion)
         self.T = None
-        self.prev_delta = np.eye(4)
+        self.prev_frame = None
         self.last_kf_T = None
         self.res = Result()
         self.kf_of_frame: dict[int, int] = {}
@@ -80,17 +84,30 @@ class SlamPipeline:
             g = frame.gravity if frame.gravity is not None else np.zeros(2)
             T = se3.make(se3.rpy(g[0], g[1], 0.0), np.zeros(3))
         else:
-            T = (
-                self.T @ self.prev_delta
-            )  # previous start pose carried forward by the previous sweep's motion
+            # previous start pose carried forward by the previous sweep's motion, asked of the odometry module now
+            # (after its feedback), so a velocity-based module predicts with the latest estimate
+            T = self.T @ self.odom.delta(self.prev_frame)
         delta = self.odom.delta(
             frame
         )  # motion over this sweep (deskew) from the odometry module
-        self.prev_delta = delta
+        self.prev_frame = frame
         out = None
         body = self.deskew(pts, frac, delta)
         if not self.lmap.empty():
             T_pred = T
+            if (
+                self.init_speed_max > 0 and len(self.res.poses) == 1
+            ):  # no velocity yet: pick the best first step
+                best = None
+                for x in np.arange(0.0, self.init_speed_max + 1e-9, 0.2):
+                    o = self.matcher.match(
+                        body, T @ se3.make(np.eye(3), [x, 0, 0]), self.lmap
+                    )
+                    if o.ok and (best is None or o.info["med"] < best[1].info["med"]):
+                        best = (x, o)
+                if best is not None:
+                    T = T @ se3.make(np.eye(3), [best[0], 0, 0])
+                    T_pred = T
             out = self.matcher.match(body, T, self.lmap)
             if out.ok and self._plausible(T_pred, out.T):
                 T = out.T

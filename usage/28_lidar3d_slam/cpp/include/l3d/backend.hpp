@@ -362,7 +362,8 @@ class PoseGraphBackend {
   std::unique_ptr<IOptimizer> optimizer;
   Mat4 correction = Mat4::Identity();
   int window;
-  double tol_t, tol_r, st0, st1, sr0, sr1, max_loop_chi, chain_gate;
+  double tol_t, tol_r, st0, st1, sr0, sr1, max_loop_chi, chain_gate, drift_rate, rot_rate;
+  int n_dropped_chain = 0, n_dropped_chi = 0;
   bool use_gravity;
 
   explicit PoseGraphBackend(const Params& p)
@@ -375,6 +376,8 @@ class PoseGraphBackend {
         sr1(p.get("odom_sigma_r1", 0.01)),
         max_loop_chi(p.get("max_loop_chi", 4.0)),
         chain_gate(p.get("chain_gate", 5.0)),
+        drift_rate(p.get("drift_rate", 0.03)),
+        rot_rate(p.get("rot_rate", 3e-4)),
         use_gravity(p.get("use_gravity", 1) != 0) {
     detector = Registry<IDetector>::get().build(p.gets("detector", "combined"), sub(p, "det."));
     verifier = Registry<IVerifier>::get().build(p.gets("verifier", "icp"), sub(p, "ver."));
@@ -436,19 +439,23 @@ class PoseGraphBackend {
   // Is the loop's correction within what the odometry chain between its endpoints could have drifted by?
   bool chain_ok(const Edge& e) const {
     const int lo = std::min(e.i, e.j), hi = std::max(e.i, e.j);
-    double st2 = 0, sr2 = 0;
+    double st2 = 0, sr2 = 0, path = 0;
     for (auto& c : edges)
       if (!c->loop && c->i >= lo && c->i < hi) {
         st2 += c->sigma(3) * c->sigma(3);
         sr2 += c->sigma(0) * c->sigma(0);
+        path += trans(c->T).norm();
       }
+    // random part (sum of the edge variances) plus a systematic part proportional to the distance travelled
+    const double bt = chain_gate * std::sqrt(st2) + drift_rate * path, br = chain_gate * std::sqrt(sr2) + rot_rate * path;
     const Mat4 err = inv(inv(kfs[e.i].T_odom) * kfs[e.j].T_odom) * e.T;
-    return trans(err).norm() < chain_gate * std::sqrt(st2) && logSO3(rot(err)).norm() < chain_gate * std::sqrt(sr2);
+    return trans(err).norm() < bt && logSO3(rot(err)).norm() < br;
   }
   void optimize() {
     for (auto it = loops.begin(); it != loops.end();) {
       if (!chain_ok(**it)) {
         dropped.push_back(*it);
+        ++n_dropped_chain;
         it = loops.erase(it);
       } else {
         ++it;
@@ -475,6 +482,7 @@ class PoseGraphBackend {
       }
       if (worst < 0 || wchi < max_loop_chi) break;
       dropped.push_back(loops[worst]);
+      ++n_dropped_chi;
       loops.erase(loops.begin() + worst);
     }
     for (size_t k = 0; k < kfs.size(); ++k) kfs[k].T_opt = now[k];

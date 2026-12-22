@@ -31,6 +31,8 @@ class SlamPipeline {
     passes_ = (int)p.get("passes", 1);
     max_t_ = p.get("max_corr_t", 1.0);
     max_r_ = p.get("max_corr_r", 0.35);
+    init_max_ = p.get("init_speed_max", 0.0);  // >0: the second sweep tries forward steps 0..max (m), keeps the best fit
+    coast_ = p.gets("lost", "stop") == "coast";  // when the match is lost: "stop" (at rest) or "coast" (keep the prediction)
   }
 
   Mat4 process(const Frame& f) {
@@ -44,15 +46,25 @@ class SlamPipeline {
       const Eigen::Vector2d g = f.gravity ? *f.gravity : Eigen::Vector2d::Zero();
       T = makeT(rpyMat(g(0), g(1), 0.0), Vec3::Zero());
     } else {
-      T = T_ * prev_delta_;
+      T = T_ * odom_->delta(prev_frame_);  // asked now, after the module's feedback (velocity-based modules)
     }
     Mat4 delta = odom_->delta(f);
-    prev_delta_ = delta;
+    prev_frame_ = f;
     Cloud body = desk_->run(pts, frac, delta);
     MatchOut out;
     bool matched = false, tried = false;
     if (!lmap_->empty()) {
       tried = true;
+      if (init_max_ > 0 && poses.size() == 1) {  // no velocity yet: pick the best first step
+        double best_med = 1e300, best_x = 0;
+        for (double x = 0; x <= init_max_ + 1e-9; x += 0.2) {
+          Mat4 Tx = T;
+          Tx(0, 3) += rot(T)(0, 0) * x, Tx(1, 3) += rot(T)(1, 0) * x, Tx(2, 3) += rot(T)(2, 0) * x;
+          const MatchOut o = matcher_->match(body, Tx, lmap_->points(), lmap_->tree());
+          if (o.ok && o.med < best_med) best_med = o.med, best_x = x;
+        }
+        if (best_med < 1e300) T = T * makeT(Mat3::Identity(), Vec3(best_x, 0, 0));
+      }
       const Mat4 T_pred = T;
       out = matcher_->match(body, T, lmap_->points(), lmap_->tree());
       if (out.ok && plausible(T_pred, out.T)) {
@@ -76,7 +88,7 @@ class SlamPipeline {
     }
     Mat4 step = Mat4::Identity();
     if (!first) step = inv(T_) * T;
-    if (tried && !out.ok) step = Mat4::Identity();  // lost the map: assume stopped rather than extrapolate
+    if (tried && !out.ok && !coast_) step = Mat4::Identity();  // lost the map: assume stopped rather than extrapolate
     odom_->feedback(f, step);
     T_ = T;
     Cloud world;
@@ -95,6 +107,22 @@ class SlamPipeline {
     si.n = out.n_eff;
     si.degenerate = out.degenerate;
     info.push_back(si);
+    return T;
+  }
+
+  // Back-end-only mode: the pose of the sweep comes from outside (e.g. an odometry with known drift); the front end's
+  // matcher and map are not used, the sweep only feeds the keyframes.
+  Mat4 track_external(const Frame& f, const Mat4& T) {
+    Cloud pts;
+    std::vector<double> frac;
+    pre_->run(f, pts, frac);
+    if (backend && policy_->want(T, have_kf_ ? &last_kf_T_ : nullptr)) {
+      backend->add_keyframe(f.index, f.stamp, T, voxel_centroid(pts, 0.4), f.gravity);
+      last_kf_T_ = T;
+      have_kf_ = true;
+    }
+    poses.push_back(T);
+    info.emplace_back();
     return T;
   }
 
@@ -130,9 +158,10 @@ class SlamPipeline {
   std::unique_ptr<IScanMatcher> matcher_;
   std::unique_ptr<ILocalMap> lmap_;
   std::unique_ptr<IKeyframePolicy> policy_;
-  Mat4 T_ = Mat4::Identity(), prev_delta_ = Mat4::Identity(), last_kf_T_ = Mat4::Identity();
-  bool have_kf_ = false;
+  Frame prev_frame_;
+  Mat4 T_ = Mat4::Identity(), last_kf_T_ = Mat4::Identity();
+  bool have_kf_ = false, coast_ = false;
   int passes_ = 1;
-  double max_t_ = 1.0, max_r_ = 0.35;
+  double max_t_ = 1.0, max_r_ = 0.35, init_max_ = 0.0;
 };
 }  // namespace l3d

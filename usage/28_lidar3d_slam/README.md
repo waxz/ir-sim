@@ -139,7 +139,7 @@ the deskew uses a fraction of it. No loops exist, so only the front end is exerc
 | wheel + deskew | 7.9 / 7.4 cm | 6.3 cm, 1.28 deg |
 | wheel, no deskew | 7.7 / 7.2 cm | 6.2 cm, 1.26 deg |
 | ICP only (identity prediction) | 15.8 / 14.7 cm | 8.5 cm, 2.1 deg |
-| constant velocity | 54 / 45 cm | 10.7 cm, 2.4 deg |
+| constant velocity (no odometry) | 381 / 273 cm, diverges | 38 cm, 37 deg |
 | wheel odometry alone | 8.1 / 7.4 cm | 6.0 cm, 1.30 deg |
 
 Reading it:
@@ -153,3 +153,35 @@ Reading it:
 - **Deskew has no measurable effect here** (0.5 s sweeps at 2 Hz decimation, speeds below 0.4 m/s, turn rates
   below 40 deg/s), unlike the simulator where it cut the lap drift. Not tested: fast motion, loops, a larger
   real sequence (Newer College quad-easy is 10.8 GB and was not downloaded), and the back end on real data.
+
+
+## Real data with loops: KITTI odometry sequence 06
+
+Sequence 06 (Velodyne HDL-64, 1101 sweeps, 1233 m, an out-and-back route whose second half revisits the first, 2711 pairs of sweeps within 5 m and more than 100 m of path apart in the ground truth). The scans come straight from the benchmark's velodyne zip by HTTP range requests (84 GB archive, 2 GB read), the poses and calibration from the small zips; `real_kitti.py` builds the lidar ground truth. KITTI is CC BY-NC-SA 3.0.
+
+**What was run.** The front end does not hold on this data (below), so the back end was tested on its own, in `slam3d --odom-poses`: the real scans, with an odometry made from the ground-truth motion plus a 1 % translation scale error, a 0.005 deg/sweep yaw bias and noise, which drifts 24 m over the route (what a good LiDAR odometry does over 1.2 km). The back end gets no ground truth.
+
+```
+python real_kitti.py gt --seq 06 --out gt06.txt            # lidar poses in the first sweep's frame
+python real_kitti.py drift --gt gt06.txt --out odom06.txt  # drifting odometry
+build/slam3d --kitti velo06 --gt gt06.txt --odom-poses odom06.txt --set pre.voxel=0.4 --set pre.rmax=50 \
+             --set be.det.sc.rmax=50 --loops loops06.txt --out-opt opt06.txt --map map06.xyz --out base06.txt
+python real_kitti.py loops --gt gt06.txt --loops loops06.txt   # are the accepted loops real revisits?
+```
+
+| | odometry | + pose graph |
+|---|---|---|
+| ATE, first pose aligned | 9.6 m | 2.2 m |
+| ATE, best rigid alignment | 5.4 m | 1.4 m |
+| error at the last sweep | 24.0 m | 3.8 m |
+
+- **Loops:** 468 candidates (radius and Scan Context) reached the verifier. 404 were accepted and all 404 are real revisits in the ground truth (0 false); their pose error against the ground truth is a median 5.0 cm and a maximum 11.4 cm, 0.10 deg. 56 were rejected as degenerate (translation not observable in every direction) and 8 on fitness. 2 min for the whole sequence (919 keyframes).
+- **Why 2.2 m is left:** the loops tie sweeps 830-1100 to sweeps 0-295 in parallel rungs (residual 1 cm after the solve). A rung closes the sum of the drift of the two stretches it joins, not each stretch; the part of the drift on the stretch between the anchor and the first rung is shared with the stretch on the way back, and a graph cannot tell them apart.
+- **Chain test needed a drift term.** The first version bounded a loop's correction by 5 sigma of the odometry chain's random walk (sqrt of the summed variances). The real drift is systematic, proportional to the distance travelled, and that bound threw away 1340 of 1444 loops, every one of them real with 5.7 cm pose error. The bound is now the random part plus `drift_rate` (3 %) x path (and `rot_rate`, 3e-4 rad/m); nothing real is dropped (0 of 404). The bound is a parameter that depends on the odometry; with a tighter odometry model it can be tighter.
+
+![KITTI 06](figures/kitti06_backend.png)
+
+**The front end does not track KITTI yet.** Alone (constant velocity, no odometry, deskew off since the benchmark scans are motion-compensated) it holds for about 35 sweeps and then loses the map: the point-to-plane ICP lands 10-15 cm off per 1.2 m step in the weakly constrained directions (about 85 % of the matches are ground, so the lateral and longitudinal constraint rests on a few hundred wall points) and no setting I tried (distance schedule, voxel sizes, neighbours, planarity, Huber scale, range) fixes it. A start from the true pose stays within 2 cm and from the prediction ends 10 cm away, so the cost surface is flat there and the solution depends on the association. Not solved: it needs a stronger matcher (GICP covariances, point-to-point terms, a ground / wall balance), which is the next step for the front end. Three real bugs came out of this and are fixed:
+- the prediction for a sweep used the motion the odometry module reported one sweep earlier; for a velocity-based module (constant velocity) that is a two-sweep lag. It now asks the module after its feedback. (Simulator and Husky results with wheel odometry are unchanged; Husky with constant velocity got worse, 54 -> 381 cm, because the lagged prediction had been damping it.)
+- `lost=coast` keeps the predicted motion when a match is rejected (the default `stop` assumes the robot stopped, which is right for a slow robot and wrong for a car at 12 m/s);
+- `init_speed_max` tries forward steps 0..max for the second sweep and keeps the best fit (a vehicle starts with unknown speed).

@@ -47,6 +47,36 @@ inline std::vector<Frame> load_sequence(const std::string& path, int max_frames 
   }
   return out;
 }
+// KITTI odometry velodyne directory: NNNNNN.bin, float32 x y z reflectance. The benchmark scans are already
+// motion-compensated, so every point gets fraction 0 and there is no odometry.
+inline std::vector<Frame> load_kitti(const std::string& dir, int stride = 1, int max_frames = 0, double rmax = 80.0) {
+  std::vector<Frame> out;
+  for (int i = 0;; i += stride) {
+    char name[32];
+    std::snprintf(name, sizeof name, "/%06d.bin", i);
+    std::ifstream f(dir + name, std::ios::binary);
+    if (!f) break;
+    f.seekg(0, std::ios::end);
+    std::vector<float> a((size_t)f.tellg() / sizeof(float));
+    f.seekg(0);
+    f.read((char*)a.data(), a.size() * sizeof(float));
+    Frame fr;
+    fr.index = (int)out.size();
+    fr.stamp = i * 0.1;
+    const size_t n = a.size() / 4;
+    for (size_t k = 0; k < n; ++k) {
+      const Vec3 p(a[4 * k], a[4 * k + 1], a[4 * k + 2]);
+      if (p.norm() < rmax) {
+        fr.points.push_back(p);
+        fr.frac.push_back(0.0);
+      }
+    }
+    out.push_back(std::move(fr));
+    if (max_frames > 0 && (int)out.size() >= max_frames) break;
+  }
+  if (out.empty()) throw std::runtime_error("no KITTI scans in " + dir);
+  return out;
+}
 inline std::vector<Mat4> load_poses(const std::string& path) {
   std::ifstream f(path);
   if (!f) throw std::runtime_error("cannot open " + path);
