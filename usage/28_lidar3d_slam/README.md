@@ -1,0 +1,125 @@
+# Modular 3-D lidar SLAM (SE(3) counterpart of the 2-D framework)
+
+A front end and a back end built from swappable modules, mirroring the 2-D framework in
+[`waxz/slam-dev`](https://github.com/waxz/slam-dev) (`slam_modules.hpp`: `IOdometry`, `IScanMatcher`, keyframe map,
+pose-graph back end) and following its 3-D plan (`docs/lio_design.md`, `docs/lidar_3d_extension.md`, section 5:
+keyframes, odometry edges, Scan Context + position candidates, ICP verification with overlap / degeneracy /
+consistency tests, robust pose graph, decoupled correction). Pure Python (numpy, scipy), no ROS, no PCL.
+
+```
+frame (points + per-point time, wheel odometry, gravity)
+  -> IPreprocessor   crop + voxel filter                                 frontend/preprocess.py
+  -> IOdometry       motion prior of the sweep (wheel | constvel | none) frontend/odometry.py
+  -> IDeskewer       undistort each point by its fire time               frontend/deskew.py
+  -> IScanMatcher    point-to-plane ICP on SE(3), degeneracy remap       frontend/matcher.py
+  -> ILocalMap       sliding window of sweeps, k-d tree                  frontend/local_map.py
+  -> IKeyframePolicy 1 m / 15 deg                                        frontend/policy.py
+        |
+        v  keyframes (front-end pose never changes)
+  PoseGraphBackend                                                       backend/backend.py
+     IDetector   radius | scancontext | combined                         backend/detectors.py
+     IVerifier   submap ICP: overlap, median residual, degeneracy,
+                 shift bound; a loop is held until a neighbouring
+                 candidate agrees                                        backend/verifier.py
+     IOptimizer  sparse LM on SE(3), robust kernel, gravity priors       backend/optimizer.py
+```
+
+Modules register with `@register(kind, name)` (`registry.py`); a pipeline is a dict of names and options:
+
+```python
+from lidar3d_slam import SlamPipeline
+
+pipe = SlamPipeline(
+    {
+        "odometry": "constvel",
+        "matcher": ("p2plane", {"k": 10}),
+        "local_map": ("window", {"n_scans": 20}),
+    },
+    backend={"detector": "combined"},
+)
+for frame in frames:
+    pipe.process(frame)  # front-end pose of the sweep
+pipe.finalize()  # final solve; pipe.res.poses_opt, pipe.map_points()
+```
+
+Adding a stage = one class implementing the interface in `interfaces.py` plus `@register`.
+
+## Simulator
+
+`sim.py` casts every beam from the robot pose at the beam's own time (so sweeps are motion-distorted like a real
+spinning lidar's): 16-ring, 30 deg, 360 azimuth steps, 10 Hz, 6-DOF platform wobble, a ring corridor
+(40 x 30 m, 6 m wide, rotationally symmetric on purpose) with pillars and crates, wheel odometry with a scale error
+and a yaw-rate bias, and a gravity (roll / pitch) measurement. `run.py --level L0|L1|L2` sets the noise.
+
+## Use
+
+```
+python run.py --level L1                 # one run, front end vs front end + back end
+python bench.py --level L2               # module-swap table
+python plot.py --level L2 --config weak  # map + trajectories figure
+python -m pytest -c /dev/null --rootdir=. tests
+```
+
+## C++ implementation (`cpp/`)
+
+The same framework in C++17, built like `slam-dev`'s `cpp_frontend`: header-only, no ROS, CMake, `-ffp-contract=off`,
+optional ASAN, optional OpenMP. Eigen is the only dependency (a small k-d tree and a sparse LM solver on Eigen's
+`SimplicialLDLT` are in the headers; Ceres is not needed). The Python package stays as the reference and the simulator.
+
+| header (`cpp/include/l3d/`) | content |
+|---|---|
+| `se3.hpp`, `types.hpp`, `kdtree.hpp` | SE(3) on 4x4 matrices, `Frame` / `Keyframe` / `Edge`, k-d tree with kNN |
+| `interfaces.hpp`, `registry.hpp` | the nine module interfaces; `L3D_REGISTER(Iface, "name", Class)` and `Registry<Iface>::build(name, Params)` |
+| `frontend.hpp` | voxel preprocessor, wheel / constvel / none odometry, motion deskew, window map, point-to-plane ICP, keyframe policy |
+| `backend.hpp` | Scan Context, radius / scancontext / combined detectors, ICP verifier, sparse LM (per-edge robust weights), `PoseGraphBackend` |
+| `pipeline.hpp`, `evaluate.hpp`, `io.hpp` | wiring from a `Params` table, ATE, sequence and pose files |
+
+```
+cmake -S cpp -B build && cmake --build build -j       # slam3d and test_l3d
+ctest --test-dir build                               # unit tests
+python cpp/tools/export_seq.py --level L2 --out /tmp/seq_L2     # simulated sequence -> /tmp/seq_L2.l3s, _gt.txt
+build/slam3d --list                                  # registered modules
+build/slam3d /tmp/seq_L2.l3s --gt /tmp/seq_L2_gt.txt --out poses.txt --out-opt poses_opt.txt --map map.xyz
+build/slam3d /tmp/seq_L2.l3s --gt /tmp/seq_L2_gt.txt --set deskewer=none --set match.k=10 --set be.det.radius.radius=8
+python cpp/tools/plot_cpp.py /tmp/seq_L2_gt.txt poses.txt poses_opt.txt map.xyz figures/lidar3d_cpp.png
+```
+
+Options are `--set key=value`: module names (`odometry`, `deskewer`, `matcher`, `local_map`, `preprocessor`,
+`keyframe_policy`) and per-module options with a prefix (`pre.` `odo.` `desk.` `match.` `map.` `kf.`, back end `be.`
+with `be.det.` `be.ver.` `be.opt.`, and `backend=0` or `--no-backend`).
+
+## Results (simulated ring corridor, 759 sweeps, 112 m, one lap)
+
+Both implementations run the same sequence (L2: 4 cm range noise, 5 % dropout, 4 % wheel scale error, 0.01 rad/s
+yaw bias). ATE is first-pose aligned / best-rigid; "end" is the loop-closure drift at the last sweep.
+
+| run | front end only | + pose graph | loop edges |
+|---|---|---|---|
+| Python, wheel + deskew | 7.9 / 1.7 cm, end 8.2 | 2.5 / 0.9 cm, end 2.5 | 14 |
+| C++, wheel + deskew | 8.3 / 2.0 cm, end 9.8 | 2.3 / 0.9 cm, end 2.4 | 14 |
+| Python, wheel, no deskew | 31.2 / 13.8 cm, end 60.3 | 7.8 / 5.4 cm, end 6.0 | 17 |
+| C++, wheel, no deskew | 30.2 / 13.4 cm, end 60.3 | 7.7 / 5.3 cm, end 6.6 | 17 |
+| Python or C++, constant velocity (no odometry) | diverges (corridor is degenerate along its axis) | no loops found | 0 |
+
+Speed per sweep (5600 points, 1500 after the voxel filter): Python about 105-180 ms; C++ 32 ms on one thread,
+16-22 ms with OpenMP on 4 cores. The C++ numbers are within a centimetre of the Python ones; they are not bit-identical
+(different k-d tree tie order, float32 points in the exported file).
+
+![C++ map and trajectories](figures/lidar3d_cpp.png)
+
+What the runs show:
+
+- **Deskew matters, the back end repairs what is left.** Without deskewing the front end drifts 60 cm over the lap;
+  the back end brings it to 6 cm. With deskewing the lap closes to 2.5 cm.
+- **The corridor is rotationally symmetric on purpose.** Candidates on the opposite side of the ring fit with
+  overlap about 0.9 and median residual 5 mm, and are only rejected by the shift bound and by the odometry-chain test
+  (a loop may differ from the chain by at most 5 chain sigmas). Fitness alone accepts them, which is the aliasing
+  failure the 2-D audit found in Cartographer.
+- **A robust kernel hides real loops.** With a Cauchy kernel (scale 2) the solver treated the one loop that corrects 60 cm of
+  drift as an outlier and left the drift in place; the linear solve closed it to 6 cm. The default is therefore
+  linear, with bad loops kept out by the verifier, the neighbour-agreement hold, the chain test and the post-solve
+  residual test. (Python needed a gauge fix too: an anchor residual under a robust kernel drifts; node 0 is now held fixed.)
+- **No relocalisation.** If the front end loses the map (constant velocity without odometry, or a very weak matcher)
+  nothing recovers it; the back end cannot help a trajectory that left the map.
+- With this clean simulator the front end alone is already good on the first lap (3.6 cm drift at L1), so the
+  back end's gain is measured on the degraded settings above, not on L1.
