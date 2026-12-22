@@ -104,7 +104,7 @@ yaw bias). ATE is first-pose aligned / best-rigid; "end" is the loop-closure dri
 Speed per sweep (5600 points, 1500 after the voxel filter), front end only, best of three runs on a quiet machine:
 Python about 105-180 ms; C++ with the window map and k-d tree 7.8 ms (32 ms at first, before the matcher kept each
 point's plane between iterations and the k-d tree stored its points in leaf order); C++ with the incremental
-voxel-hash map (`--set local_map=ivox`, the iVox of Faster-LIO) **2.2 ms on one thread, 1.7 ms on 2, 1.25 ms on 4
+voxel-hash map (`local_map=ivox`, the iVox of Faster-LIO, **the default of the C++ build**; the window map is `--set local_map=window`) **2.2 ms on one thread, 1.7 ms on 2, 1.25 ms on 4
 cores** (OpenMP). The same binaries' first iVox version (commit `cc85884`) took 5.4 ms in the same session. Husky (60
 sweeps of about 100k raw points): 2.5 ms on one thread, 2.1 ms on four (the voxel filter of the raw cloud dominates
 there). On the simulator the matcher needs 2.7 ICP iterations and 1.03 neighbour searches per sweep (wheel odometry
@@ -195,7 +195,7 @@ python real_kitti.py loops --gt gt06.txt --loops loops06.txt   # are the accepte
 - `lost=coast` keeps the predicted motion when a match is rejected (the default `stop` assumes the robot stopped, which is right for a slow robot and wrong for a car at 12 m/s);
 - `init_speed_max` tries forward steps 0..max for the second sweep and keeps the best fit (a vehicle starts with unknown speed).
 
-### iVox local map (`local_map=ivox`)
+### iVox local map (`local_map=ivox`, the C++ default)
 
 `IVoxMap` (C++ only, `cpp/include/l3d/frontend.hpp`) keeps the map in a hash of `voxel`-sized cells instead of a window of sweeps with a k-d tree rebuilt on each insertion. A sweep is inserted point by point (one point per `res` ball, at most `max_pts` per cell), cells further than `radius` from the robot are dropped, and a query's neighbours come from its own cell and the cells around it (`nearby` = 7, 19 or 27). The matcher now reads the map only through `ILocalMap::knn`, so the two maps are interchangeable; the back end's submap matching goes through `CloudMap`.
 
@@ -209,3 +209,5 @@ python real_kitti.py loops --gt gt06.txt --loops loops06.txt   # are the accepte
 Limits: the search reaches about one `voxel` size around the query, so the voxel must be at least the correspondence gate you rely on (the default 0.5 m with 7 cells is for the simulator and Husky). On KITTI (sparser, 0.5 m source voxels) the defaults reject every match; `map.voxel=1.0 map.res=0.15 map.max_pts=60 map.nearby=19` tracks as well as the window map for the 34 sweeps the front end holds, at about 40 instead of 90 ms (a noisy measurement on a shared machine). The map forgets by distance, not by age, so a revisit finds the old points again as long as they are inside `radius`. There is no Python version of iVox.
 
 The iVox table is open addressing (linear probing, backward-shift erase, pool slots reused) and prunes distant cells every `prune_every` (4) insertions. The matcher fits the plane with a closed-form 3x3 eigen solve (trigonometric roots plus a cross product, checked against Eigen in the tests), accumulates the normal equations in one pass, and the neighbour search keeps the k best unordered (the plane fit does not need them sorted) with points stored as floats per cell. The voxel filter of the raw cloud uses a flat hash set. Tried and left at the defaults: smaller cells or a coarser `res` cut the neighbour search by 15-25 % but raised the simulator ATE (rigid 0.9 -> 1.2-1.4 cm). Not done: an IMU-style motion prior (the data here has wheel odometry or none; KITTI odometry has no IMU) and fewer ICP iterations (the simulator already needs 2.7).
+
+**Default change.** The C++ `slam3d` now builds `ivox` unless `--set local_map=window` is given (the Python reference keeps the window map, so the two implementations differ here by design; their results still agree to about a centimetre on the simulator). Effect of the switch on the simulator without deskew, the one case that changed visibly: front end 30.2 / 13.4 -> 27.5 / 10.6 cm (first pose / rigid), with the back end 7.7 / 5.3 -> 10.5 / 4.8 cm (end drift 6.6 -> 7.3 cm). With deskew, and on Husky, nothing moved. The iVox defaults (0.5 m cells, 7 neighbours) are tuned for the simulator and Husky; for the sparser KITTI source scans use `--set map.voxel=1.0 --set map.res=0.15 --set map.max_pts=60 --set map.nearby=19` or `--set local_map=window` (the KITTI back-end test, which takes poses from outside, does not use a local map).

@@ -32,7 +32,7 @@ public:
                                              sub(p, "desk."));
     matcher_ = Registry<IScanMatcher>::get().build(p.gets("matcher", "p2plane"),
                                                    sub(p, "match."));
-    lmap_ = Registry<ILocalMap>::get().build(p.gets("local_map", "window"),
+    lmap_ = Registry<ILocalMap>::get().build(p.gets("local_map", "ivox"),
                                              sub(p, "map."));
     policy_ = Registry<IKeyframePolicy>::get().build(
         p.gets("keyframe_policy", "dist_angle"), sub(p, "kf."));
