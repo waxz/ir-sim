@@ -35,6 +35,11 @@ struct IScanMatcher {
   virtual ~IScanMatcher() = default;
   virtual MatchOut match(const Cloud &pts, const Mat4 &T0,
                          const ILocalMap &map) const = 0;
+  // Called once per sweep with the accepted result of match() and the
+  // prediction it started from (a matcher that adapts to the quality of the
+  // motion model, like the adaptive gate of p2point, learns here and not inside
+  // match()).
+  virtual void accepted(const Mat4 & /*prediction*/, const Mat4 & /*result*/) {}
 };
 struct IKeyframePolicy {
   virtual ~IKeyframePolicy() = default;

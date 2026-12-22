@@ -682,4 +682,99 @@ struct PointToPlaneICP : IScanMatcher {
   }
 };
 L3D_REGISTER(IScanMatcher, "p2plane", PointToPlaneICP);
+
+// Point-to-point ICP with an adaptive correspondence gate and a Geman-McClure
+// kernel (the registration of KISS-ICP): nearest map point of every source
+// point within `thresh`, residual x - q, Gauss-Newton on SE(3). The gate
+// follows the size of the recent motion-model errors (prediction vs. result),
+// starting wide. It needs no planes, so it works on the sparse maps and
+// ground-dominated scans where the plane fit is poorly constrained.
+struct PointToPointICP : IScanMatcher {
+  int max_iter;
+  double conv, thresh0, thresh_min, range, min_motion;
+  double sum_dev2 = 0; // adaptive gate state (one matcher per pipeline)
+  int n_dev = 0;
+  explicit PointToPointICP(const Params &p)
+      : max_iter((int)p.get("max_iter", 100)), conv(p.get("conv", 1e-4)),
+        thresh0(p.get("thresh0", 2.0)), thresh_min(p.get("thresh_min", 0.1)),
+        range(p.get("range", 100.0)), min_motion(p.get("min_motion", 0.1)) {}
+  double threshold() const {
+    return n_dev < 1 ? thresh0
+                     : std::max(thresh_min, std::sqrt(sum_dev2 / n_dev));
+  }
+  MatchOut match(const Cloud &pts, const Mat4 &T0,
+                 const ILocalMap &map) const override {
+    MatchOut out;
+    out.T = T0;
+    const double th = threshold(), sigma = th / 3.0, s2 = sigma * sigma;
+    Mat4 T = T0;
+    const int np = (int)pts.size();
+    int it = 0, nm = 0;
+    double rms = 0;
+    Mat6 H = Mat6::Zero();
+    for (; it < max_iter; ++it) {
+      H.setZero();
+      Vec6 g = Vec6::Zero();
+      double sq = 0;
+      nm = 0;
+      const Mat3 R = rot(T);
+      const Vec3 t = trans(T);
+      Vec3 nb;
+      double d2;
+      for (int a = 0; a < np; ++a) {
+        const Vec3 x = R * pts[a] + t;
+        if (map.knn(x, 1, th * th, &nb, &d2) < 1)
+          continue;
+        const Vec3 r = x - nb;
+        const double r2 = r.squaredNorm(),
+                     w = (s2 / (s2 + r2)) * (s2 / (s2 + r2));
+        Eigen::Matrix<double, 3, 6> J;
+        J << 0, x.z(), -x.y(), 1, 0, 0, //  d r / d (w, v) = [-[x]x, I]
+            -x.z(), 0, x.x(), 0, 1, 0, x.y(), -x.x(), 0, 0, 0, 1;
+        H += w * J.transpose() * J;
+        g += w * J.transpose() * r;
+        sq += r2;
+        ++nm;
+      }
+      if (nm < 40) {
+        out.iters = it;
+        return out;
+      }
+      rms = std::sqrt(sq / nm);
+      const Vec6 d = -(H + 1e-9 * Mat6::Identity()).ldlt().solve(g);
+      if (!d.allFinite()) {
+        out.iters = it;
+        return out;
+      }
+      T = perturb(T, d);
+      if (d.norm() < conv) {
+        ++it;
+        break;
+      }
+    }
+    out.T = T;
+    out.ok = true;
+    out.rms = rms;
+    out.med = rms;
+    out.n_eff = nm;
+    out.iters = it;
+    out.H = H;
+    return out;
+  }
+  // adaptive gate: deviation of the result from the prediction (translation
+  // plus the displacement of a point at `range` caused by the rotation); only
+  // real model errors count, tiny ones would shrink the gate to nothing
+  void accepted(const Mat4 &pred, const Mat4 &result) override {
+    const Mat4 dT = inv(pred) * result;
+    const double ang = rotAngle(dT), dev = trans(dT).norm();
+    const double dd =
+        std::sqrt(std::pow(2.0 * range * std::sin(ang / 2), 2) + dev * dev);
+    if (dd > min_motion) {
+      sum_dev2 += dd * dd;
+      ++n_dev;
+    }
+  }
+};
+L3D_REGISTER(IScanMatcher, "p2point", PointToPointICP);
+
 } // namespace l3d

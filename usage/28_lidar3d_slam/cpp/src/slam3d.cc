@@ -19,7 +19,8 @@
 using namespace l3d;
 
 int main(int argc, char **argv) {
-  std::string seq, gt, out, out_opt, map_out, kitti, loops_out, odom_poses;
+  std::string seq, gt, out, out_opt, map_out, kitti, loops_out, odom_poses,
+      info_out;
   int stride = 1;
   Params p;
   int nmax = 0;
@@ -36,6 +37,8 @@ int main(int argc, char **argv) {
       kitti = next();
     else if (a == "--loops")
       loops_out = next();
+    else if (a == "--info")
+      info_out = next();
     else if (a == "--odom-poses")
       odom_poses = next();
     else if (a == "--stride")
@@ -93,6 +96,12 @@ int main(int argc, char **argv) {
     double ms = 0;
     for (auto &s : pipe.info)
       ms += s.ms;
+    if (!info_out.empty()) { // per sweep: front-end ms, rms, matched points,
+                             // iterations
+      std::ofstream fo(info_out);
+      for (auto &s : pipe.info)
+        fo << s.ms << ' ' << s.rms << ' ' << s.n << ' ' << s.iters << '\n';
+    }
     double it = 0, qs = 0, nn = 0;
     for (auto &s : pipe.info)
       it += s.iters, qs += s.queries, nn += s.n;

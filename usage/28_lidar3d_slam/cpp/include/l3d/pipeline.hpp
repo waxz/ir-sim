@@ -90,6 +90,7 @@ public:
       if (out.ok && plausible(T_pred, out.T)) {
         T = out.T;
         matched = true;
+        matcher_->accepted(T_pred, out.T);
       } else {
         out.ok = false;
         ++rejected;
