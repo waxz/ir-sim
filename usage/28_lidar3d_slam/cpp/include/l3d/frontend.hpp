@@ -2,6 +2,7 @@
 // ICP, keyframe policy.
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <unordered_map>
@@ -146,8 +147,15 @@ struct WindowMap : ILocalMap {
         min_angle(p.get("min_angle_deg", 5.0) * M_PI / 180.0),
         radius(p.get("radius", 35.0)) {}
   bool empty() const override { return !built; }
-  const Cloud &points() const override { return pts; }
-  const KdTree &tree() const override { return kd; }
+  const Cloud &points() const { return pts; }
+  int knn(const Vec3 &q, int k, double maxd2, Vec3 *out_pts,
+          double *out_d2) const override {
+    int idx[64];
+    const int n = kd.knn(q, std::min(k, 64), maxd2, idx, out_d2);
+    for (int b = 0; b < n; ++b)
+      out_pts[b] = pts[idx[b]];
+    return n;
+  }
   bool insert(const Cloud &world, const Mat4 &T) override {
     if (have_last && (trans(T) - trans(last_T)).norm() <= min_dist &&
         rotAngle(inv(last_T) * T) <= min_angle)
@@ -171,6 +179,128 @@ struct WindowMap : ILocalMap {
 L3D_REGISTER(ILocalMap, "window", WindowMap);
 // WindowMap owns `pts`; kd holds a pointer to it, so it must not be copied or
 // moved after construction.
+
+// Incremental voxel-hash map (the iVox of Faster-LIO): points live in a hash of
+// voxels, a sweep is inserted point by point (no rebuild), neighbours of a
+// query come from its own voxel and the voxels around it, and voxels further
+// than `radius` from the robot are dropped on insertion. The k nearest are
+// exact among the points of the searched voxels; the neighbour search reaches
+// about one `voxel` size around the query (nearby = 7, 19 or 27 voxels), so
+// keep `voxel` at or above the correspondence gate you rely on.
+struct IVoxMap : ILocalMap {
+  struct Voxel {
+    std::vector<Vec3> pts;
+  };
+  double voxel, res2, min_dist, min_angle, radius;
+  size_t max_pts;
+  std::vector<std::array<int, 3>> offs;
+  std::unordered_map<uint64_t, Voxel> cells;
+  bool have_last = false;
+  Mat4 last_T = Mat4::Identity();
+  explicit IVoxMap(const Params &p)
+      : voxel(p.get("voxel", 0.5)), res2(std::pow(p.get("res", 0.2), 2)),
+        min_dist(p.get("min_dist", 0.3)),
+        min_angle(p.get("min_angle_deg", 5.0) * M_PI / 180.0),
+        radius(p.get("radius", 60.0)), max_pts((size_t)p.get("max_pts", 20)) {
+    const int nearby = (int)p.get("nearby", 7);
+    for (int x = -1; x <= 1; ++x)
+      for (int y = -1; y <= 1; ++y)
+        for (int z = -1; z <= 1; ++z) {
+          const int m = std::abs(x) + std::abs(y) + std::abs(z);
+          if (nearby == 7 ? m <= 1 : nearby == 19 ? m <= 2 : true)
+            offs.push_back({x, y, z});
+        }
+    cells.reserve(1 << 16);
+  }
+  bool empty() const override { return cells.empty(); }
+  size_t size() const {
+    size_t n = 0;
+    for (auto &c : cells)
+      n += c.second.pts.size();
+    return n;
+  }
+  static int64_t cell(double v, double s) { return (int64_t)std::floor(v / s); }
+  static uint64_t pack(int64_t x, int64_t y, int64_t z) {
+    const int64_t off = 1 << 20;
+    return (((uint64_t)(x + off) & 0x1FFFFF) << 42) |
+           (((uint64_t)(y + off) & 0x1FFFFF) << 21) |
+           ((uint64_t)(z + off) & 0x1FFFFF);
+  }
+  bool insert(const Cloud &world, const Mat4 &T) override {
+    if (have_last && (trans(T) - trans(last_T)).norm() <= min_dist &&
+        rotAngle(inv(last_T) * T) <= min_angle)
+      return false;
+    last_T = T;
+    have_last = true;
+    for (const Vec3 &p : world) {
+      auto &v = cells[pack(cell(p.x(), voxel), cell(p.y(), voxel),
+                           cell(p.z(), voxel))];
+      bool near =
+          false; // keep one point per `res` ball: the voxel filter of the map
+      for (const Vec3 &q : v.pts)
+        if ((q - p).squaredNorm() < res2) {
+          near = true;
+          break;
+        }
+      if (!near && v.pts.size() < max_pts)
+        v.pts.push_back(p);
+    }
+    const Vec3 c = trans(T);
+    const double r2 = radius * radius;
+    for (auto it = cells.begin();
+         it != cells.end();) { // forget what is far behind
+      if (it->second.pts.empty() || (it->second.pts[0] - c).squaredNorm() > r2)
+        it = cells.erase(it);
+      else
+        ++it;
+    }
+    return true;
+  }
+  int knn(const Vec3 &q, int k, double maxd2, Vec3 *out_pts,
+          double *out_d2) const override {
+    const int64_t cx = cell(q.x(), voxel), cy = cell(q.y(), voxel),
+                  cz = cell(q.z(), voxel);
+    int n = 0;
+    for (const auto &o : offs) {
+      const auto it = cells.find(pack(cx + o[0], cy + o[1], cz + o[2]));
+      if (it == cells.end())
+        continue;
+      for (const Vec3 &p : it->second.pts) {
+        const double d2 = (p - q).squaredNorm();
+        if (d2 >= maxd2 || (n == k && d2 >= out_d2[n - 1]))
+          continue;
+        int j = n < k ? n++ : k - 1;
+        while (j > 0 && out_d2[j - 1] > d2) {
+          out_d2[j] = out_d2[j - 1];
+          out_pts[j] = out_pts[j - 1];
+          --j;
+        }
+        out_d2[j] = d2;
+        out_pts[j] = p;
+      }
+    }
+    return n;
+  }
+};
+L3D_REGISTER(ILocalMap, "ivox", IVoxMap);
+
+// A fixed cloud with a k-d tree, as a map for one match (the back end's
+// submaps). `pts` must outlive it.
+struct CloudMap : ILocalMap {
+  const Cloud &pts;
+  KdTree kd;
+  explicit CloudMap(const Cloud &c) : pts(c) { kd.build(&c); }
+  bool empty() const override { return pts.empty(); }
+  bool insert(const Cloud &, const Mat4 &) override { return false; }
+  int knn(const Vec3 &q, int k, double maxd2, Vec3 *out_pts,
+          double *out_d2) const override {
+    int idx[64];
+    const int n = kd.knn(q, std::min(k, 64), maxd2, idx, out_d2);
+    for (int b = 0; b < n; ++b)
+      out_pts[b] = pts[idx[b]];
+    return n;
+  }
+};
 
 struct DistAngle
     : IKeyframePolicy { // a keyframe every `dist` metres or `angle_deg` degrees
@@ -217,8 +347,8 @@ struct PointToPlaneICP : IScanMatcher {
         H.bottomRightCorner<3, 3>());
     return es.eigenvalues()(0) < ratio * es.eigenvalues()(2);
   }
-  MatchOut match(const Cloud &pts, const Mat4 &T0, const Cloud &map,
-                 const KdTree &tree) const override {
+  MatchOut match(const Cloud &pts, const Mat4 &T0,
+                 const ILocalMap &map) const override {
     MatchOut out;
     Mat4 T = T0;
     out.T = T0;
@@ -253,22 +383,22 @@ struct PointToPlaneICP : IScanMatcher {
         prev_dmax = dmax;
 #pragma omp parallel
         {
-          std::vector<int> idx(k);
+          std::vector<Vec3> nb(k);
           std::vector<double> d2(k);
 #pragma omp for schedule(static)
           for (int a = 0; a < np; ++a) {
             good[a] = 0;
             const Vec3 pw = apply(T, pts[a]);
-            if (tree.knn(pw, k, reach2, idx.data(), d2.data()) < k ||
+            if (map.knn(pw, k, reach2, nb.data(), d2.data()) < k ||
                 d2[0] >= dmax * dmax)
               continue;
             Vec3 c = Vec3::Zero();
             for (int b = 0; b < k; ++b)
-              c += map[idx[b]];
+              c += nb[b];
             c /= k;
             Mat3 cov = Mat3::Zero();
             for (int b = 0; b < k; ++b) {
-              const Vec3 d = map[idx[b]] - c;
+              const Vec3 d = nb[b] - c;
               cov += d * d.transpose();
             }
             cov /= k;

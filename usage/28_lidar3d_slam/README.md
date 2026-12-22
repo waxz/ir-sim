@@ -101,12 +101,14 @@ yaw bias). ATE is first-pose aligned / best-rigid; "end" is the loop-closure dri
 | C++, wheel, no deskew | 30.2 / 13.4 cm, end 60.3 | 7.7 / 5.3 cm, end 6.6 | 17 |
 | Python or C++, constant velocity (no odometry) | diverges (corridor is degenerate along its axis) | no loops found | 0 |
 
-Speed per sweep (5600 points, 1500 after the voxel filter): Python about 105-180 ms; C++ 11.7 ms on one thread,
-8.4 ms with OpenMP on 4 cores (it was 32 and 16-22 ms before the matcher kept each point's plane between iterations and
-the k-d tree stored its points in leaf order; the matcher re-searches neighbours when the gate changes or the pose moved
-more than `reassoc_t` 3 cm / `reassoc_r` 0.005 rad). Fast-LIO reports about 1 ms per scan; the gap is the matcher here
-re-fitting planes on a rebuilt k-d tree of the whole window map and running a full 3-stage ICP, where Fast-LIO uses an
-incremental ikd-tree, 3-4 filter iterations and about a thousand points. 11.7 ms is not at that level. The C++ numbers are within a centimetre of the Python ones; they are not bit-identical
+Speed per sweep (5600 points, 1500 after the voxel filter), front end, one thread: Python about 105-180 ms; C++ with
+the window map and k-d tree 9.3 ms (it was 32 ms before the matcher kept each point's plane between iterations and the
+k-d tree stored its points in leaf order; the matcher re-searches neighbours when the gate changes or the pose moved
+more than `reassoc_t` 3 cm / `reassoc_r` 0.005 rad), and 4.6 ms with the incremental voxel-hash map
+(`--set local_map=ivox`, the iVox of Faster-LIO). Husky: 8.1 ms window, 4.1 ms iVox (2.5 ms with OpenMP on 4 cores).
+Fast-LIO reports about 1 ms per scan; the rest of the gap is a 3-stage ICP with Huber weights, degeneracy checks and a
+plausibility gate on about 1500 points, against 3-4 filter iterations on about a thousand points with an IMU-quality
+starting guess. This is not at that level. The C++ numbers are within a centimetre of the Python ones; they are not bit-identical
 (different k-d tree tie order, float32 points in the exported file).
 
 ![C++ map and trajectories](figures/lidar3d_cpp.png)
@@ -189,3 +191,16 @@ python real_kitti.py loops --gt gt06.txt --loops loops06.txt   # are the accepte
 - the prediction for a sweep used the motion the odometry module reported one sweep earlier; for a velocity-based module (constant velocity) that is a two-sweep lag. It now asks the module after its feedback. (Simulator and Husky results with wheel odometry are unchanged; Husky with constant velocity got worse, 54 -> 381 cm, because the lagged prediction had been damping it.)
 - `lost=coast` keeps the predicted motion when a match is rejected (the default `stop` assumes the robot stopped, which is right for a slow robot and wrong for a car at 12 m/s);
 - `init_speed_max` tries forward steps 0..max for the second sweep and keeps the best fit (a vehicle starts with unknown speed).
+
+### iVox local map (`local_map=ivox`)
+
+`IVoxMap` (C++ only, `cpp/include/l3d/frontend.hpp`) keeps the map in a hash of `voxel`-sized cells instead of a window of sweeps with a k-d tree rebuilt on each insertion. A sweep is inserted point by point (one point per `res` ball, at most `max_pts` per cell), cells further than `radius` from the robot are dropped, and a query's neighbours come from its own cell and the cells around it (`nearby` = 7, 19 or 27). The matcher now reads the map only through `ILocalMap::knn`, so the two maps are interchangeable; the back end's submap matching goes through `CloudMap`.
+
+| | window + k-d tree | iVox |
+|---|---|---|
+| simulator L2, front end ms/sweep (1 thread) | 9.3 | 4.6 |
+| simulator L2, ATE first pose / rigid | 5.2 / 1.5 cm | 3.2 / 0.9 cm |
+| simulator L2 with the back end | 2.5 / 0.9 cm, 14 loops | 2.8 / 1.0 cm, 14 loops |
+| Husky, ms/sweep (1 thread), ATE rigid | 8.1, 7.4 cm | 4.1, 7.5 cm |
+
+Limits: the search reaches about one `voxel` size around the query, so the voxel must be at least the correspondence gate you rely on (the default 0.5 m with 7 cells is for the simulator and Husky). On KITTI (sparser, 0.5 m source voxels) the defaults reject every match; `map.voxel=1.0 map.res=0.15 map.max_pts=60 map.nearby=19` tracks as well as the window map for the 34 sweeps the front end holds, at about 40 instead of 90 ms (a noisy measurement on a shared machine). The map forgets by distance, not by age, so a revisit finds the old points again as long as they are inside `radius`. There is no Python version of iVox.

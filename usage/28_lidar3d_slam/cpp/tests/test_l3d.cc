@@ -1,4 +1,5 @@
-// Unit tests (no framework: each check prints and the process exits non-zero on failure).
+// Unit tests (no framework: each check prints and the process exits non-zero on
+// failure).
 #include <iostream>
 #include <random>
 
@@ -7,29 +8,33 @@
 
 using namespace l3d;
 static int failures = 0;
-#define CHECK(c)                                                          \
-  do {                                                                    \
-    if (!(c)) {                                                           \
-      std::cerr << "FAIL " << __FILE__ << ":" << __LINE__ << " " #c "\n"; \
-      ++failures;                                                         \
-    }                                                                     \
+#define CHECK(c)                                                               \
+  do {                                                                         \
+    if (!(c)) {                                                                \
+      std::cerr << "FAIL " << __FILE__ << ":" << __LINE__ << " " #c "\n";      \
+      ++failures;                                                              \
+    }                                                                          \
   } while (0)
 
-static Cloud room(std::mt19937& g, int n = 6000) {
+static Cloud room(std::mt19937 &g, int n = 6000) {
   std::uniform_real_distribution<double> u(0, 1);
   Cloud c;
   const double lo[3] = {-5, -4, -1}, hi[3] = {5, 4, 2};
-  const std::pair<int, double> walls[] = {{0, -5}, {0, 5}, {1, -4}, {1, 4}, {2, -1}, {2, 2}};
-  for (auto& [ax, v] : walls)
+  const std::pair<int, double> walls[] = {{0, -5}, {0, 5},  {1, -4},
+                                          {1, 4},  {2, -1}, {2, 2}};
+  for (auto &[ax, v] : walls)
     for (int i = 0; i < n; ++i) {
       Vec3 p;
-      for (int d = 0; d < 3; ++d) p[d] = lo[d] + u(g) * (hi[d] - lo[d]);
+      for (int d = 0; d < 3; ++d)
+        p[d] = lo[d] + u(g) * (hi[d] - lo[d]);
       p[ax] = v;
       c.push_back(p);
     }
-  for (int i = 0; i < n; ++i) {  // an off-axis pillar so no direction is degenerate
+  for (int i = 0; i < n;
+       ++i) { // an off-axis pillar so no direction is degenerate
     Vec3 p(1 + 0.5 * u(g), 1 + 0.5 * u(g), -1 + 3 * u(g));
-    if (i < n / 2) p.x() = 1.0;
+    if (i < n / 2)
+      p.x() = 1.0;
     c.push_back(p);
   }
   return c;
@@ -39,7 +44,8 @@ static void test_se3() {
   std::mt19937 g(0);
   std::normal_distribution<double> nd;
   for (int i = 0; i < 20; ++i) {
-    const Mat4 T = makeT(expSO3(Vec3(nd(g), nd(g), nd(g))), Vec3(nd(g), nd(g), nd(g)));
+    const Mat4 T =
+        makeT(expSO3(Vec3(nd(g), nd(g), nd(g))), Vec3(nd(g), nd(g), nd(g)));
     CHECK((T * inv(T) - Mat4::Identity()).norm() < 1e-12);
     CHECK((expSO3(logSO3(rot(T))) - rot(T)).norm() < 1e-9);
   }
@@ -59,10 +65,12 @@ static void test_kdtree() {
     double d2[5];
     const int n = kd.knn(q, 5, 1e9, idx, d2);
     std::vector<double> all;
-    for (auto& p : c) all.push_back((p - q).squaredNorm());
+    for (auto &p : c)
+      all.push_back((p - q).squaredNorm());
     std::sort(all.begin(), all.end());
     CHECK(n == 5);
-    for (int i = 0; i < n; ++i) CHECK(std::abs(d2[i] - all[i]) < 1e-12);
+    for (int i = 0; i < n; ++i)
+      CHECK(std::abs(d2[i] - all[i]) < 1e-12);
   }
 }
 
@@ -77,18 +85,62 @@ static void test_icp() {
   const Mat4 Tt = makeT(rpyMat(0.01, -0.01, 0.05), Vec3(0.12, -0.08, 0.03));
   Cloud scan;
   std::uniform_int_distribution<size_t> pick(0, world.size() - 1);
-  for (int i = 0; i < 1500; ++i) scan.push_back(apply(inv(Tt), world[pick(g)]));
+  for (int i = 0; i < 1500; ++i)
+    scan.push_back(apply(inv(Tt), world[pick(g)]));
   PointToPlaneICP icp(Params{});
-  const MatchOut o = icp.match(scan, Mat4::Identity(), map.points(), map.tree());
+  const MatchOut o = icp.match(scan, Mat4::Identity(), map);
   CHECK(o.ok);
   const Mat4 e = inv(Tt) * o.T;
   CHECK(trans(e).norm() < 0.01);
   CHECK(logSO3(rot(e)).norm() < 0.003);
 }
 
+static void test_ivox() {
+  std::mt19937 g(3);
+  const Cloud world = voxel_centroid(room(g), 0.15);
+  Params wp;
+  wp.num["voxel"] = 0.5;
+  wp.num["res"] =
+      0.0; // keep every point so the k nearest can be compared with brute force
+  wp.num["max_pts"] = 100000;
+  wp.num["nearby"] =
+      27; // every point within one voxel size is in a searched voxel
+  IVoxMap map(wp);
+  map.insert(world, Mat4::Identity());
+  CHECK(map.size() == world.size());
+  std::uniform_real_distribution<double> u(-4, 4);
+  int tested = 0;
+  for (int t = 0; t < 100; ++t) {
+    const Vec3 q =
+        world[std::uniform_int_distribution<size_t>(0, world.size() - 1)(g)] +
+        Vec3(u(g), u(g), u(g)) * 0.02;
+    Vec3 nb[5];
+    double d2[5];
+    const int n = map.knn(
+        q, 5, 0.16, nb, d2); // within 0.4 m: always inside the searched voxels
+    std::vector<double> all;
+    for (auto &p : world)
+      all.push_back((p - q).squaredNorm());
+    std::sort(all.begin(), all.end());
+    int within = 0;
+    for (double d : all)
+      within += d < 0.16;
+    CHECK(n == std::min(5, within));
+    for (int i = 0; i < n; ++i)
+      CHECK(std::abs(d2[i] - all[i]) < 1e-12);
+    ++tested;
+  }
+  CHECK(tested == 100);
+  // far voxels are dropped
+  Cloud far{Vec3(500, 0, 0)};
+  map.insert(far, makeT(Mat3::Identity(), Vec3(500, 0, 0)));
+  CHECK(map.size() == 1);
+}
+
 static void test_optimizer() {
   const int n = 8;
-  const Mat4 Z = makeT(rpyMat(0, 0, M_PI / 4), Vec3(1, 0, 0)), B = makeT(rpyMat(0, 0, M_PI / 4 + 0.02), Vec3(1, 0, 0));
+  const Mat4 Z = makeT(rpyMat(0, 0, M_PI / 4), Vec3(1, 0, 0)),
+             B = makeT(rpyMat(0, 0, M_PI / 4 + 0.02), Vec3(1, 0, 0));
   std::vector<Mat4> truth{Mat4::Identity()}, init{Mat4::Identity()};
   for (int i = 1; i < n; ++i) {
     truth.push_back(truth.back() * Z);
@@ -97,23 +149,30 @@ static void test_optimizer() {
   Vec6 sg;
   sg << 0.05, 0.05, 0.05, 0.1, 0.1, 0.1;
   std::vector<EdgePtr> E;
-  for (int i = 0; i + 1 < n; ++i) E.push_back(std::make_shared<Edge>(Edge{i, i + 1, B, sg, false}));
-  E.push_back(std::make_shared<Edge>(Edge{0, n - 1, inv(truth[0]) * truth[n - 1], sg * 0.5, true}));
+  for (int i = 0; i + 1 < n; ++i)
+    E.push_back(std::make_shared<Edge>(Edge{i, i + 1, B, sg, false}));
+  E.push_back(std::make_shared<Edge>(
+      Edge{0, n - 1, inv(truth[0]) * truth[n - 1], sg * 0.5, true}));
   Params p;
   const auto out = SparseLM(p).solve(init, E, {});
-  const double e0 = (trans(init.back()) - trans(truth.back())).norm(), e1 = (trans(out.back()) - trans(truth.back())).norm();
+  const double e0 = (trans(init.back()) - trans(truth.back())).norm(),
+               e1 = (trans(out.back()) - trans(truth.back())).norm();
   CHECK(e1 < 0.2 * e0);
 }
 
 static void test_registry() {
-  auto has = [](std::vector<std::string> v, const char* s) { return std::find(v.begin(), v.end(), s) != v.end(); };
-  CHECK(has(Registry<IOdometry>::get().names(), "wheel") && has(Registry<IOdometry>::get().names(), "constvel"));
+  auto has = [](std::vector<std::string> v, const char *s) {
+    return std::find(v.begin(), v.end(), s) != v.end();
+  };
+  CHECK(has(Registry<IOdometry>::get().names(), "wheel") &&
+        has(Registry<IOdometry>::get().names(), "constvel"));
   CHECK(has(Registry<IDeskewer>::get().names(), "motion"));
-  CHECK(has(Registry<IDetector>::get().names(), "combined") && has(Registry<IDetector>::get().names(), "scancontext"));
+  CHECK(has(Registry<IDetector>::get().names(), "combined") &&
+        has(Registry<IDetector>::get().names(), "scancontext"));
   bool threw = false;
   try {
     Registry<IScanMatcher>::get().build("nope");
-  } catch (const std::exception&) {
+  } catch (const std::exception &) {
     threw = true;
   }
   CHECK(threw);
@@ -124,10 +183,11 @@ static void test_deskew() {
   MotionDeskew d(Params{});
   Cloud p{Vec3(5, 0, 0), Vec3(5, 0, 0)};
   const Cloud q = d.run(p, {0.0, 1.0}, D);
-  CHECK((q[0] - p[0]).norm() < 1e-12);               // fired at the sweep start: untouched
-  CHECK((q[1] - apply(D, p[1])).norm() < 1e-9);       // fired at the end: moved by the whole motion
+  CHECK((q[0] - p[0]).norm() < 1e-12); // fired at the sweep start: untouched
+  CHECK((q[1] - apply(D, p[1])).norm() <
+        1e-9); // fired at the end: moved by the whole motion
   const Cloud s = d.run(p, {0.5, 0.5}, Mat4::Identity());
-  CHECK((s[0] - p[0]).norm() == 0);                   // static sweep skips deskew
+  CHECK((s[0] - p[0]).norm() == 0); // static sweep skips deskew
 }
 
 static void test_backend_drops_contradicting_loop() {
@@ -145,13 +205,16 @@ static void test_backend_drops_contradicting_loop() {
     kf.frame_index = k;
     kf.T_odom = kf.T_opt = T;
     b.kfs.push_back(kf);
-    if (k) b.edges.push_back(std::make_shared<Edge>(Edge{k - 1, k, Z, sg, false}));
+    if (k)
+      b.edges.push_back(std::make_shared<Edge>(Edge{k - 1, k, Z, sg, false}));
     T = T * Z;
   }
   Vec6 sl;
   sl << 0.01, 0.01, 0.01, 0.03, 0.03, 0.03;
-  auto good = std::make_shared<Edge>(Edge{0, n - 1, inv(b.kfs[0].T_odom) * b.kfs[n - 1].T_odom, sl, true});
-  auto bad = std::make_shared<Edge>(Edge{2, 9, makeT(rpyMat(0, 0, 1.0), Vec3(5, 5, 0)), sl, true});
+  auto good = std::make_shared<Edge>(
+      Edge{0, n - 1, inv(b.kfs[0].T_odom) * b.kfs[n - 1].T_odom, sl, true});
+  auto bad = std::make_shared<Edge>(
+      Edge{2, 9, makeT(rpyMat(0, 0, 1.0), Vec3(5, 5, 0)), sl, true});
   b.loops = {good, bad};
   b.optimize();
   CHECK(std::find(b.dropped.begin(), b.dropped.end(), bad) != b.dropped.end());
@@ -159,27 +222,31 @@ static void test_backend_drops_contradicting_loop() {
 }
 
 static void test_scan_context_shift() {
-  // a rotated copy of a cloud has distance ~0 at the shift that undoes the rotation
+  // a rotated copy of a cloud has distance ~0 at the shift that undoes the
+  // rotation
   std::mt19937 g(3);
   Cloud c = room(g, 3000);
   Params p;
   ScanContext sc(p);
   Cloud r;
-  const Mat3 R = rpyMat(0, 0, 6 * 2 * M_PI / sc.ns);  // six sectors
-  for (auto& q : c) r.push_back(R * q);
+  const Mat3 R = rpyMat(0, 0, 6 * 2 * M_PI / sc.ns); // six sectors
+  for (auto &q : c)
+    r.push_back(R * q);
   Eigen::MatrixXd a, b;
   Eigen::VectorXd ka, kb;
   sc.compute(c, a, ka);
   sc.compute(r, b, kb);
   const auto [dist, shift] = sc.distance(a, b);
   CHECK(dist < 0.05);
-  CHECK(shift == 54 || shift == 6);  // the sense depends on the roll convention; either is a pure rotation
+  CHECK(shift == 54 || shift == 6); // the sense depends on the roll convention;
+                                    // either is a pure rotation
   CHECK((ka - kb).norm() < 0.1 * ka.norm());
 }
 
 int main() {
   test_se3();
   test_kdtree();
+  test_ivox();
   test_icp();
   test_optimizer();
   test_registry();
