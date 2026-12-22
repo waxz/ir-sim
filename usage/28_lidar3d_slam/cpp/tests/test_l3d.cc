@@ -74,6 +74,30 @@ static void test_kdtree() {
   }
 }
 
+static void test_plane_eigen() {
+  std::mt19937 g(7);
+  std::normal_distribution<double> nd;
+  for (int t = 0; t < 200; ++t) {
+    Mat3 A = Mat3::Zero();
+    for (int i = 0; i < 12; ++i) {
+      const Vec3 v(nd(g), 0.3 * nd(g), 0.01 * nd(g) * (1 + t % 5));
+      A += v * v.transpose();
+    }
+    const Mat3 Rr = expSO3(Vec3(nd(g), nd(g), nd(g)));
+    const Mat3 C = Rr * A * Rr.transpose();
+    Eigen::SelfAdjointEigenSolver<Mat3> es(C);
+    double l0, l1;
+    Vec3 v;
+    CHECK(smallest_plane(C(0, 0), C(0, 1), C(0, 2), C(1, 1), C(1, 2), C(2, 2),
+                         l0, l1, v));
+    CHECK(std::abs(l0 - es.eigenvalues()(0)) <
+          1e-9 * (1 + es.eigenvalues()(2)));
+    CHECK(std::abs(l1 - es.eigenvalues()(1)) <
+          1e-9 * (1 + es.eigenvalues()(2)));
+    CHECK(std::abs(std::abs(v.dot(es.eigenvectors().col(0))) - 1) < 1e-6);
+  }
+}
+
 static void test_icp() {
   std::mt19937 g(2);
   const Cloud world = voxel_centroid(room(g), 0.15);
@@ -102,7 +126,7 @@ static void test_ivox() {
   wp.num["voxel"] = 0.5;
   wp.num["res"] =
       0.0; // keep every point so the k nearest can be compared with brute force
-  wp.num["max_pts"] = 100000;
+  wp.num["max_pts"] = 64;
   wp.num["nearby"] =
       27; // every point within one voxel size is in a searched voxel
   IVoxMap map(wp);
@@ -118,6 +142,7 @@ static void test_ivox() {
     double d2[5];
     const int n = map.knn(
         q, 5, 0.16, nb, d2); // within 0.4 m: always inside the searched voxels
+    std::sort(d2, d2 + n);   // the map returns the k nearest in no order
     std::vector<double> all;
     for (auto &p : world)
       all.push_back((p - q).squaredNorm());
@@ -127,7 +152,7 @@ static void test_ivox() {
       within += d < 0.16;
     CHECK(n == std::min(5, within));
     for (int i = 0; i < n; ++i)
-      CHECK(std::abs(d2[i] - all[i]) < 1e-12);
+      CHECK(std::abs(d2[i] - all[i]) < 1e-4);
     ++tested;
   }
   CHECK(tested == 100);
@@ -250,6 +275,7 @@ int main() {
   test_se3();
   test_kdtree();
   test_ivox();
+  test_plane_eigen();
   test_icp();
   test_optimizer();
   test_registry();

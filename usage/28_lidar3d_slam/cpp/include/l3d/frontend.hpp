@@ -22,11 +22,28 @@ inline uint64_t voxel_key(const Vec3 &p, double size) {
 }
 // One point per voxel (the first one), order preserved.
 inline std::vector<int> voxel_first(const Cloud &pts, double size) {
-  std::unordered_set<uint64_t> seen;
+  // open-addressing set of keys: no node allocation, the table is sized once
+  size_t cap = 16;
+  while (cap < 2 * pts.size())
+    cap <<= 1;
+  std::vector<uint64_t> table(cap, ~0ull);
+  const size_t mask = cap - 1;
   std::vector<int> keep;
-  for (int i = 0; i < (int)pts.size(); ++i)
-    if (seen.insert(voxel_key(pts[i], size)).second)
+  keep.reserve(pts.size());
+  for (int i = 0; i < (int)pts.size(); ++i) {
+    const uint64_t key = voxel_key(pts[i], size);
+    uint64_t h = key ^ (key >> 31);
+    h *= 0x9E3779B97F4A7C15ull;
+    h ^= h >> 29;
+    size_t j = (size_t)h & mask;
+    for (; table[j] != ~0ull; j = (j + 1) & mask)
+      if (table[j] == key)
+        break;
+    if (table[j] == ~0ull) {
+      table[j] = key;
       keep.push_back(i);
+    }
+  }
   return keep;
 }
 // Voxel centroids, ordered by key (deterministic).
@@ -62,6 +79,8 @@ struct VoxelPreprocessor : IPreprocessor {
            std::vector<double> &frac) const override {
     Cloud c;
     std::vector<double> fr;
+    c.reserve(f.points.size());
+    fr.reserve(f.points.size());
     for (size_t i = 0; i < f.points.size(); ++i) {
       const double r = f.points[i].norm();
       if (r > rmin && r < rmax) {
@@ -195,12 +214,15 @@ struct IVoxMap : ILocalMap {
         n = 0; // points live in pool[slot * max_pts, slot * max_pts + n)
   };
   static constexpr uint64_t kEmpty = ~0ull;
+  static constexpr int kMaxPts = 64;
   double voxel, res2, min_dist, min_angle, radius;
+  float res2f;
   size_t max_pts;
   int prune_every, n_inserts = 0;
   std::vector<std::array<int, 3>> offs;
   std::vector<Cell> table;
-  std::vector<Vec3> pool;
+  std::vector<float> pool; // per slot: x[max_pts], y[max_pts], z[max_pts]
+                           // (float, SoA: the distance loop vectorises)
   std::vector<int> free_slots;
   size_t used = 0, n_slots = 0;
   bool have_last = false;
@@ -209,8 +231,10 @@ struct IVoxMap : ILocalMap {
       : voxel(p.get("voxel", 0.5)), res2(std::pow(p.get("res", 0.2), 2)),
         min_dist(p.get("min_dist", 0.3)),
         min_angle(p.get("min_angle_deg", 5.0) * M_PI / 180.0),
-        radius(p.get("radius", 60.0)), max_pts((size_t)p.get("max_pts", 20)),
+        radius(p.get("radius", 60.0)),
+        max_pts((size_t)std::min(64.0, p.get("max_pts", 20))),
         prune_every((int)p.get("prune_every", 4)) {
+    res2f = (float)res2;
     const int nearby = (int)p.get("nearby", 7);
     for (int m = 0; m <= 3; ++m) // own cell first, then faces, edges, corners
       for (int x = -1; x <= 1; ++x)
@@ -270,8 +294,8 @@ struct IVoxMap : ILocalMap {
       free_slots.pop_back();
     } else {
       table[i].slot = (int)n_slots++;
-      if (pool.size() < n_slots * max_pts)
-        pool.resize(std::max(pool.size() * 2, n_slots * max_pts));
+      if (pool.size() < n_slots * 3 * max_pts)
+        pool.resize(std::max(pool.size() * 2, n_slots * 3 * max_pts));
     }
     table[i].n = 0;
     ++used;
@@ -321,16 +345,22 @@ struct IVoxMap : ILocalMap {
     for (const Vec3 &p : world) {
       Cell &c = find_or_add(
           pack(cell(p.x(), voxel), cell(p.y(), voxel), cell(p.z(), voxel)));
-      Vec3 *v = &pool[(size_t)c.slot * max_pts];
+      float *x = &pool[(size_t)c.slot * 3 * max_pts], *y = x + max_pts,
+            *z = y + max_pts;
+      const float px = (float)p.x(), py = (float)p.y(), pz = (float)p.z();
       bool near =
           false; // keep one point per `res` ball: the voxel filter of the map
-      for (int i = 0; i < c.n; ++i)
-        if ((v[i] - p).squaredNorm() < res2) {
+      for (int i = 0; i < c.n; ++i) {
+        const float dx = x[i] - px, dy = y[i] - py, dz = z[i] - pz;
+        if (dx * dx + dy * dy + dz * dz < res2f) {
           near = true;
           break;
         }
-      if (!near && (size_t)c.n < max_pts)
-        v[c.n++] = p;
+      }
+      if (!near && (size_t)c.n < max_pts) {
+        x[c.n] = px, y[c.n] = py, z[c.n] = pz;
+        ++c.n;
+      }
     }
     if (++n_inserts % prune_every == 0) { // forget what is far behind
       const Vec3 c = trans(T);
@@ -338,8 +368,7 @@ struct IVoxMap : ILocalMap {
       for (size_t i = 0; i < table.size();) {
         const Cell &cl = table[i];
         if (cl.key != kEmpty &&
-            (cl.n == 0 ||
-             (pool[(size_t)cl.slot * max_pts] - c).squaredNorm() > r2))
+            (cl.n == 0 || (first_point(cl) - c).squaredNorm() > r2))
           erase_at(i); // an entry may have moved into slot i: look again
         else
           ++i;
@@ -347,11 +376,17 @@ struct IVoxMap : ILocalMap {
     }
     return true;
   }
+  Vec3 first_point(const Cell &c) const {
+    const float *x = &pool[(size_t)c.slot * 3 * max_pts];
+    return Vec3(x[0], x[max_pts], x[2 * max_pts]);
+  }
   int knn(const Vec3 &q, int k, double maxd2, Vec3 *out_pts,
           double *out_d2) const override {
     const int64_t cx = cell(q.x(), voxel), cy = cell(q.y(), voxel),
                   cz = cell(q.z(), voxel);
-    int n = 0;
+    int n = 0, worst = 0;
+    double lim = maxd2; // candidates must be closer than this
+    const float qx = (float)q.x(), qy = (float)q.y(), qz = (float)q.z();
     // distance from q to the faces of its own cell, per axis: low side, high
     // side
     const double lo[3] = {q.x() - cx * voxel, q.y() - cy * voxel,
@@ -363,25 +398,35 @@ struct IVoxMap : ILocalMap {
           const double d = o[a] < 0 ? lo[a] : voxel - lo[a];
           bd2 += d * d;
         }
-      if (bd2 >= (n < k ? maxd2 : std::min(maxd2, out_d2[n - 1])))
+      if (bd2 >= lim)
         continue; // nothing in that cell can be closer than what is already
                   // found
       const Cell *c = find(pack(cx + o[0], cy + o[1], cz + o[2]));
       if (!c)
         continue;
-      const Vec3 *v = &pool[(size_t)c->slot * max_pts];
-      for (int i = 0; i < c->n; ++i) {
-        const double d2 = (v[i] - q).squaredNorm();
-        if (d2 >= maxd2 || (n == k && d2 >= out_d2[n - 1]))
+      const float *x = &pool[(size_t)c->slot * 3 * max_pts], *y = x + max_pts,
+                  *z = y + max_pts;
+      const int m = c->n;
+      for (int i = 0; i < m; ++i) {
+        const float dx = x[i] - qx, dy = y[i] - qy, dz = z[i] - qz;
+        const double d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 >= lim)
           continue;
-        int j = n < k ? n++ : k - 1;
-        while (j > 0 && out_d2[j - 1] > d2) {
-          out_d2[j] = out_d2[j - 1];
-          out_pts[j] = out_pts[j - 1];
-          --j;
+        if (n <
+            k) { // unordered: the k best are kept, the worst one is replaced
+          out_d2[n] = d2;
+          out_pts[n++] = Vec3(x[i], y[i], z[i]);
+          if (n < k)
+            continue;
+        } else {
+          out_d2[worst] = d2;
+          out_pts[worst] = Vec3(x[i], y[i], z[i]);
         }
-        out_d2[j] = d2;
-        out_pts[j] = v[i];
+        worst = 0;
+        for (int b = 1; b < k; ++b)
+          if (out_d2[b] > out_d2[worst])
+            worst = b;
+        lim = std::min(maxd2, out_d2[worst]);
       }
     }
     return n;
@@ -421,6 +466,44 @@ struct DistAngle
   }
 };
 L3D_REGISTER(IKeyframePolicy, "dist_angle", DistAngle);
+
+// Smallest and middle eigenvalue (l0 <= l1) of a symmetric 3x3
+// [[a,b,c],[b,d,e],[c,e,f]] and the unit eigenvector of l0, in closed form
+// (trigonometric solution of the characteristic cubic; the eigenvector is the
+// cross product of two rows of C - l0 I). Returns false if the matrix is
+// (numerically) a multiple of the identity or zero.
+inline bool smallest_plane(double a, double b, double c, double d, double e,
+                           double f, double &l0, double &l1, Vec3 &v) {
+  const double p1 = b * b + c * c + e * e;
+  const double q = (a + d + f) / 3.0;
+  const double p2 =
+      (a - q) * (a - q) + (d - q) * (d - q) + (f - q) * (f - q) + 2.0 * p1;
+  if (p2 < 1e-24)
+    return false;
+  const double p = std::sqrt(p2 / 6.0), ip = 1.0 / p;
+  const double B00 = (a - q) * ip, B11 = (d - q) * ip, B22 = (f - q) * ip,
+               B01 = b * ip, B02 = c * ip, B12 = e * ip;
+  const double detB = B00 * (B11 * B22 - B12 * B12) -
+                      B01 * (B01 * B22 - B12 * B02) +
+                      B02 * (B01 * B12 - B11 * B02);
+  const double r = std::max(-1.0, std::min(1.0, detB / 2.0));
+  const double phi = std::acos(r) / 3.0;
+  const double e_max = q + 2.0 * p * std::cos(phi);
+  l0 = q + 2.0 * p * std::cos(phi + 2.0 * M_PI / 3.0);
+  l1 = 3.0 * q - e_max - l0;
+  // eigenvector of l0: the best of the three row cross products of (C - l0 I)
+  const Vec3 r0(a - l0, b, c), r1(b, d - l0, e), r2(c, e, f - l0);
+  const Vec3 c01 = r0.cross(r1), c02 = r0.cross(r2), c12 = r1.cross(r2);
+  const double n01 = c01.squaredNorm(), n02 = c02.squaredNorm(),
+               n12 = c12.squaredNorm();
+  if (n01 >= n02 && n01 >= n12)
+    v = c01 / std::sqrt(n01);
+  else if (n02 >= n12)
+    v = c02 / std::sqrt(n02);
+  else
+    v = c12 / std::sqrt(n12);
+  return std::isfinite(v.x()) && std::isfinite(v.y()) && std::isfinite(v.z());
+}
 
 // Point-to-plane ICP against the map: planes fitted on the k nearest map
 // points, Gauss-Newton on SE(3) with a left perturbation (Jacobian row [p x n,
@@ -493,24 +576,28 @@ struct PointToPlaneICP : IScanMatcher {
             good[a] = 0;
             const Vec3 pw = apply(T, pts[a]);
             if (map.knn(pw, k, reach2, nb.data(), d2.data()) < k ||
-                d2[0] >= dmax * dmax)
+                *std::min_element(d2.begin(), d2.end()) >= dmax * dmax)
               continue;
-            Vec3 c = Vec3::Zero();
+            double mx = 0, my = 0, mz = 0;
             for (int b = 0; b < k; ++b)
-              c += nb[b];
-            c /= k;
-            Mat3 cov = Mat3::Zero();
+              mx += nb[b].x(), my += nb[b].y(), mz += nb[b].z();
+            const double ik = 1.0 / k;
+            mx *= ik, my *= ik, mz *= ik;
+            double sxx = 0, sxy = 0, sxz = 0, syy = 0, syz = 0, szz = 0;
             for (int b = 0; b < k; ++b) {
-              const Vec3 d = nb[b] - c;
-              cov += d * d.transpose();
+              const double dx = nb[b].x() - mx, dy = nb[b].y() - my,
+                           dz = nb[b].z() - mz;
+              sxx += dx * dx, sxy += dx * dy, sxz += dx * dz;
+              syy += dy * dy, syz += dy * dz, szz += dz * dz;
             }
-            cov /= k;
-            Eigen::SelfAdjointEigenSolver<Mat3> es;
-            es.computeDirect(cov); // closed form for 3x3: no iterations
-            const auto &w = es.eigenvalues();
-            if (!(w(0) < planarity * w(1)))
+            sxx *= ik, sxy *= ik, sxz *= ik, syy *= ik, syz *= ik, szz *= ik;
+            double l0, l1;
+            Vec3 nrm;
+            if (!smallest_plane(sxx, sxy, sxz, syy, syz, szz, l0, l1, nrm) ||
+                !(l0 < planarity * l1))
               continue;
-            pn[a] = es.eigenvectors().col(0);
+            const Vec3 c(mx, my, mz);
+            pn[a] = nrm;
             pc[a] = c;
             good[a] = 1;
           }
