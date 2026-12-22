@@ -14,6 +14,8 @@ class KdTree {
     std::iota(idx_.begin(), idx_.end(), 0);
     nodes_.clear();
     if (!pts->empty()) build_rec(0, (int)pts->size());
+    sorted_.resize(idx_.size());  // points in leaf order: a leaf scan reads one contiguous block
+    for (size_t i = 0; i < idx_.size(); ++i) sorted_[i] = (*pts_)[idx_[i]];
   }
   bool empty() const { return !pts_ || pts_->empty(); }
   // Up to k neighbours with squared distance < maxd2, ascending. Returns the number found.
@@ -31,6 +33,7 @@ class KdTree {
   };
   const Cloud* pts_ = nullptr;
   std::vector<int> idx_;
+  std::vector<Vec3> sorted_;
   std::vector<Node> nodes_;
   static constexpr int kLeaf = 8;
 
@@ -71,7 +74,7 @@ class KdTree {
     const Node& nd = nodes_[id];
     if (nd.left < 0) {
       for (int i = nd.begin; i < nd.end; ++i) {
-        const double d2 = (q - (*pts_)[idx_[i]]).squaredNorm();
+        const double d2 = (q - sorted_[i]).squaredNorm();
         if (d2 < maxd2 && (n < k || d2 < od[n - 1])) insert(d2, idx_[i], k, maxd2, oi, od, n);
       }
       return;

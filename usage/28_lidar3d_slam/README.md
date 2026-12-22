@@ -101,8 +101,12 @@ yaw bias). ATE is first-pose aligned / best-rigid; "end" is the loop-closure dri
 | C++, wheel, no deskew | 30.2 / 13.4 cm, end 60.3 | 7.7 / 5.3 cm, end 6.6 | 17 |
 | Python or C++, constant velocity (no odometry) | diverges (corridor is degenerate along its axis) | no loops found | 0 |
 
-Speed per sweep (5600 points, 1500 after the voxel filter): Python about 105-180 ms; C++ 32 ms on one thread,
-16-22 ms with OpenMP on 4 cores. The C++ numbers are within a centimetre of the Python ones; they are not bit-identical
+Speed per sweep (5600 points, 1500 after the voxel filter): Python about 105-180 ms; C++ 11.7 ms on one thread,
+8.4 ms with OpenMP on 4 cores (it was 32 and 16-22 ms before the matcher kept each point's plane between iterations and
+the k-d tree stored its points in leaf order; the matcher re-searches neighbours when the gate changes or the pose moved
+more than `reassoc_t` 3 cm / `reassoc_r` 0.005 rad). Fast-LIO reports about 1 ms per scan; the gap is the matcher here
+re-fitting planes on a rebuilt k-d tree of the whole window map and running a full 3-stage ICP, where Fast-LIO uses an
+incremental ikd-tree, 3-4 filter iterations and about a thousand points. 11.7 ms is not at that level. The C++ numbers are within a centimetre of the Python ones; they are not bit-identical
 (different k-d tree tie order, float32 points in the exported file).
 
 ![C++ map and trajectories](figures/lidar3d_cpp.png)
