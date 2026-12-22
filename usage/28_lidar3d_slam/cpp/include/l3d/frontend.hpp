@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -188,35 +189,46 @@ L3D_REGISTER(ILocalMap, "window", WindowMap);
 // about one `voxel` size around the query (nearby = 7, 19 or 27 voxels), so
 // keep `voxel` at or above the correspondence gate you rely on.
 struct IVoxMap : ILocalMap {
-  struct Voxel {
-    std::vector<Vec3> pts;
+  struct Cell { // one slot of the open-addressing table
+    uint64_t key = kEmpty;
+    int slot = 0,
+        n = 0; // points live in pool[slot * max_pts, slot * max_pts + n)
   };
+  static constexpr uint64_t kEmpty = ~0ull;
   double voxel, res2, min_dist, min_angle, radius;
   size_t max_pts;
+  int prune_every, n_inserts = 0;
   std::vector<std::array<int, 3>> offs;
-  std::unordered_map<uint64_t, Voxel> cells;
+  std::vector<Cell> table;
+  std::vector<Vec3> pool;
+  std::vector<int> free_slots;
+  size_t used = 0, n_slots = 0;
   bool have_last = false;
   Mat4 last_T = Mat4::Identity();
   explicit IVoxMap(const Params &p)
       : voxel(p.get("voxel", 0.5)), res2(std::pow(p.get("res", 0.2), 2)),
         min_dist(p.get("min_dist", 0.3)),
         min_angle(p.get("min_angle_deg", 5.0) * M_PI / 180.0),
-        radius(p.get("radius", 60.0)), max_pts((size_t)p.get("max_pts", 20)) {
+        radius(p.get("radius", 60.0)), max_pts((size_t)p.get("max_pts", 20)),
+        prune_every((int)p.get("prune_every", 4)) {
     const int nearby = (int)p.get("nearby", 7);
-    for (int x = -1; x <= 1; ++x)
-      for (int y = -1; y <= 1; ++y)
-        for (int z = -1; z <= 1; ++z) {
-          const int m = std::abs(x) + std::abs(y) + std::abs(z);
-          if (nearby == 7 ? m <= 1 : nearby == 19 ? m <= 2 : true)
-            offs.push_back({x, y, z});
-        }
-    cells.reserve(1 << 16);
+    for (int m = 0; m <= 3; ++m) // own cell first, then faces, edges, corners
+      for (int x = -1; x <= 1; ++x)
+        for (int y = -1; y <= 1; ++y)
+          for (int z = -1; z <= 1; ++z)
+            if (std::abs(x) + std::abs(y) + std::abs(z) == m &&
+                (nearby == 7    ? m <= 1
+                 : nearby == 19 ? m <= 2
+                                : true))
+              offs.push_back({x, y, z});
+    table.assign(1 << 14, Cell{});
   }
-  bool empty() const override { return cells.empty(); }
+  bool empty() const override { return used == 0; }
   size_t size() const {
     size_t n = 0;
-    for (auto &c : cells)
-      n += c.second.pts.size();
+    for (auto &c : table)
+      if (c.key != kEmpty)
+        n += c.n;
     return n;
   }
   static int64_t cell(double v, double s) { return (int64_t)std::floor(v / s); }
@@ -226,6 +238,80 @@ struct IVoxMap : ILocalMap {
            (((uint64_t)(y + off) & 0x1FFFFF) << 21) |
            ((uint64_t)(z + off) & 0x1FFFFF);
   }
+  static size_t mix(uint64_t k) {
+    k ^= k >> 31; // all of x, y, z must reach the low bits that index the table
+    k *= 0x9E3779B97F4A7C15ull;
+    k ^= k >> 29;
+    return (size_t)k;
+  }
+  const Cell *find(uint64_t key) const {
+    const size_t mask = table.size() - 1;
+    for (size_t i = mix(key) & mask;; i = (i + 1) & mask) {
+      if (table[i].key == key)
+        return &table[i];
+      if (table[i].key == kEmpty)
+        return nullptr;
+    }
+  }
+  Cell &find_or_add(uint64_t key) {
+    if ((used + 1) * 2 > table.size())
+      grow();
+    const size_t mask = table.size() - 1;
+    size_t i = mix(key) & mask;
+    for (;; i = (i + 1) & mask) {
+      if (table[i].key == key)
+        return table[i];
+      if (table[i].key == kEmpty)
+        break;
+    }
+    table[i].key = key;
+    if (!free_slots.empty()) {
+      table[i].slot = free_slots.back();
+      free_slots.pop_back();
+    } else {
+      table[i].slot = (int)n_slots++;
+      if (pool.size() < n_slots * max_pts)
+        pool.resize(std::max(pool.size() * 2, n_slots * max_pts));
+    }
+    table[i].n = 0;
+    ++used;
+    return table[i];
+  }
+  void grow() { // double the table
+    std::vector<Cell> old;
+    old.swap(table);
+    table.assign(old.size() * 2, Cell{});
+    const size_t mask = table.size() - 1;
+    for (const Cell &c : old) {
+      if (c.key == kEmpty)
+        continue;
+      size_t i = mix(c.key) & mask;
+      while (table[i].key != kEmpty)
+        i = (i + 1) & mask;
+      table[i] = c;
+    }
+  }
+  // Remove table[i] (linear probing: shift the following entries of the run
+  // back), freeing its pool slot.
+  void erase_at(size_t i) {
+    const size_t mask = table.size() - 1;
+    free_slots.push_back(table[i].slot);
+    size_t j = i;
+    for (;;) {
+      j = (j + 1) & mask;
+      if (table[j].key == kEmpty)
+        break;
+      const size_t home = mix(table[j].key) & mask;
+      if (((j - home) & mask) >=
+          ((j - i) &
+           mask)) { // home is not in (i, j]: it can move into the hole
+        table[i] = table[j];
+        i = j;
+      }
+    }
+    table[i] = Cell{};
+    --used;
+  }
   bool insert(const Cloud &world, const Mat4 &T) override {
     if (have_last && (trans(T) - trans(last_T)).norm() <= min_dist &&
         rotAngle(inv(last_T) * T) <= min_angle)
@@ -233,26 +319,31 @@ struct IVoxMap : ILocalMap {
     last_T = T;
     have_last = true;
     for (const Vec3 &p : world) {
-      auto &v = cells[pack(cell(p.x(), voxel), cell(p.y(), voxel),
-                           cell(p.z(), voxel))];
+      Cell &c = find_or_add(
+          pack(cell(p.x(), voxel), cell(p.y(), voxel), cell(p.z(), voxel)));
+      Vec3 *v = &pool[(size_t)c.slot * max_pts];
       bool near =
           false; // keep one point per `res` ball: the voxel filter of the map
-      for (const Vec3 &q : v.pts)
-        if ((q - p).squaredNorm() < res2) {
+      for (int i = 0; i < c.n; ++i)
+        if ((v[i] - p).squaredNorm() < res2) {
           near = true;
           break;
         }
-      if (!near && v.pts.size() < max_pts)
-        v.pts.push_back(p);
+      if (!near && (size_t)c.n < max_pts)
+        v[c.n++] = p;
     }
-    const Vec3 c = trans(T);
-    const double r2 = radius * radius;
-    for (auto it = cells.begin();
-         it != cells.end();) { // forget what is far behind
-      if (it->second.pts.empty() || (it->second.pts[0] - c).squaredNorm() > r2)
-        it = cells.erase(it);
-      else
-        ++it;
+    if (++n_inserts % prune_every == 0) { // forget what is far behind
+      const Vec3 c = trans(T);
+      const double r2 = radius * radius;
+      for (size_t i = 0; i < table.size();) {
+        const Cell &cl = table[i];
+        if (cl.key != kEmpty &&
+            (cl.n == 0 ||
+             (pool[(size_t)cl.slot * max_pts] - c).squaredNorm() > r2))
+          erase_at(i); // an entry may have moved into slot i: look again
+        else
+          ++i;
+      }
     }
     return true;
   }
@@ -261,12 +352,26 @@ struct IVoxMap : ILocalMap {
     const int64_t cx = cell(q.x(), voxel), cy = cell(q.y(), voxel),
                   cz = cell(q.z(), voxel);
     int n = 0;
-    for (const auto &o : offs) {
-      const auto it = cells.find(pack(cx + o[0], cy + o[1], cz + o[2]));
-      if (it == cells.end())
+    // distance from q to the faces of its own cell, per axis: low side, high
+    // side
+    const double lo[3] = {q.x() - cx * voxel, q.y() - cy * voxel,
+                          q.z() - cz * voxel};
+    for (const auto &o : offs) { // offs[0] is the cell itself
+      double bd2 = 0; // squared distance from q to the neighbouring cell's box
+      for (int a = 0; a < 3; ++a)
+        if (o[a] != 0) {
+          const double d = o[a] < 0 ? lo[a] : voxel - lo[a];
+          bd2 += d * d;
+        }
+      if (bd2 >= (n < k ? maxd2 : std::min(maxd2, out_d2[n - 1])))
+        continue; // nothing in that cell can be closer than what is already
+                  // found
+      const Cell *c = find(pack(cx + o[0], cy + o[1], cz + o[2]));
+      if (!c)
         continue;
-      for (const Vec3 &p : it->second.pts) {
-        const double d2 = (p - q).squaredNorm();
+      const Vec3 *v = &pool[(size_t)c->slot * max_pts];
+      for (int i = 0; i < c->n; ++i) {
+        const double d2 = (v[i] - q).squaredNorm();
         if (d2 >= maxd2 || (n == k && d2 >= out_d2[n - 1]))
           continue;
         int j = n < k ? n++ : k - 1;
@@ -276,7 +381,7 @@ struct IVoxMap : ILocalMap {
           --j;
         }
         out_d2[j] = d2;
-        out_pts[j] = p;
+        out_pts[j] = v[i];
       }
     }
     return n;
@@ -353,8 +458,7 @@ struct PointToPlaneICP : IScanMatcher {
     Mat4 T = T0;
     out.T = T0;
     Mat6 H = Mat6::Zero();
-    std::vector<Eigen::Matrix<double, 6, 1>> rows;
-    std::vector<double> res;
+    std::vector<double> ar;
     double rms = 0, med = 0;
     int it = 0;
     const int np = (int)pts.size();
@@ -376,9 +480,8 @@ struct PointToPlaneICP : IScanMatcher {
       const bool research = it == 0 || dmax != prev_dmax ||
                             trans(dT).norm() > reassoc_t ||
                             rotAngle(dT) > reassoc_r;
-      std::vector<Vec6> Jv(np);
-      std::vector<double> rv(np);
       if (research) {
+        ++out.queries;
         T_assoc = T;
         prev_dmax = dmax;
 #pragma omp parallel
@@ -402,7 +505,8 @@ struct PointToPlaneICP : IScanMatcher {
               cov += d * d.transpose();
             }
             cov /= k;
-            Eigen::SelfAdjointEigenSolver<Mat3> es(cov);
+            Eigen::SelfAdjointEigenSolver<Mat3> es;
+            es.computeDirect(cov); // closed form for 3x3: no iterations
             const auto &w = es.eigenvalues();
             if (!(w(0) < planarity * w(1)))
               continue;
@@ -412,37 +516,47 @@ struct PointToPlaneICP : IScanMatcher {
           }
         }
       }
-#pragma omp parallel for schedule(static)
-      for (int a = 0; a < np; ++a)
-        if (good[a]) {
-          const Vec3 pw = apply(T, pts[a]);
-          Jv[a] << pw.cross(pn[a]), pn[a];
-          rv[a] = pn[a].dot(pw - pc[a]);
+      // residuals at the current pose, normal equations accumulated in one pass
+      // (upper triangle of H)
+      double h[21] = {0}, gg[6] = {0};
+      double s2 = 0;
+      ar.clear();
+      {
+        const Mat3 R = rot(T);
+        const Vec3 t = trans(T);
+        for (int a = 0; a < np; ++a) {
+          if (!good[a])
+            continue;
+          const Vec3 pw = R * pts[a] + t;
+          const Vec3 &nn = pn[a];
+          const double r = nn.dot(pw - pc[a]), ra = std::abs(r);
+          const double wt = ra < huber ? 1.0 : huber / std::max(ra, 1e-9);
+          const Vec3 pxn = pw.cross(nn);
+          const double J[6] = {pxn.x(), pxn.y(), pxn.z(),
+                               nn.x(),  nn.y(),  nn.z()};
+          int q = 0;
+          for (int i = 0; i < 6; ++i) {
+            const double wj = wt * J[i];
+            gg[i] += wj * r;
+            for (int j = i; j < 6; ++j)
+              h[q++] += wj * J[j];
+          }
+          s2 += r * r;
+          ar.push_back(ra);
         }
-      rows.clear();
-      res.clear();
-      for (int a = 0; a < np; ++a)
-        if (good[a]) {
-          rows.push_back(Jv[a]);
-          res.push_back(rv[a]);
-        }
-      if ((int)rows.size() < min_matches) {
+      }
+      if ((int)ar.size() < min_matches) {
         out.iters = it;
         return out;
       }
-      H.setZero();
-      Vec6 g = Vec6::Zero();
-      double s2 = 0;
-      std::vector<double> ar(res.size());
-      for (size_t a = 0; a < res.size(); ++a) {
-        const double ra = std::abs(res[a]);
-        const double wt = ra < huber ? 1.0 : huber / std::max(ra, 1e-9);
-        H += wt * rows[a] * rows[a].transpose();
-        g += wt * res[a] * rows[a];
-        s2 += res[a] * res[a];
-        ar[a] = ra;
+      Vec6 g;
+      int q = 0;
+      for (int i = 0; i < 6; ++i) {
+        g(i) = gg[i];
+        for (int j = i; j < 6; ++j)
+          H(i, j) = H(j, i) = h[q++];
       }
-      rms = std::sqrt(s2 / res.size());
+      rms = std::sqrt(s2 / ar.size());
       std::nth_element(ar.begin(), ar.begin() + ar.size() / 2, ar.end());
       med = ar[ar.size() / 2];
       Vec6 delta = -(H + 1e-6 * Mat6::Identity()).ldlt().solve(g);
@@ -473,7 +587,7 @@ struct PointToPlaneICP : IScanMatcher {
     out.ok = true;
     out.rms = rms;
     out.med = med;
-    out.n_eff = (int)res.size();
+    out.n_eff = (int)ar.size();
     out.iters = it;
     out.H = H;
     out.degenerate = weak(H, degen_ratio);

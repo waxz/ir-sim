@@ -11,7 +11,7 @@
 namespace l3d {
 struct SweepInfo {
   double ms = 0, rms = 0;
-  int n = 0;
+  int n = 0, iters = 0, queries = 0;
   bool degenerate = false;
 };
 
@@ -133,6 +133,8 @@ public:
                 .count();
     si.rms = out.rms;
     si.n = out.n_eff;
+    si.iters = out.iters;
+    si.queries = out.queries;
     si.degenerate = out.degenerate;
     info.push_back(si);
     return T;

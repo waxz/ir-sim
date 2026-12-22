@@ -22,7 +22,8 @@ struct MatchOut {
   Mat4 T = Mat4::Identity();
   bool ok = false;
   double rms = 0, med = 0;
-  int n_eff = 0, iters = 0;
+  int n_eff = 0, iters = 0,
+      queries = 0;       // queries: neighbour searches done (cache misses)
   Mat6 H = Mat6::Zero(); // (rot, trans) information, unscaled
   bool degenerate = false;
 };

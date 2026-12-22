@@ -93,6 +93,12 @@ int main(int argc, char **argv) {
     double ms = 0;
     for (auto &s : pipe.info)
       ms += s.ms;
+    double it = 0, qs = 0, nn = 0;
+    for (auto &s : pipe.info)
+      it += s.iters, qs += s.queries, nn += s.n;
+    std::cout << "per sweep: " << it / frames.size() << " ICP iterations, "
+              << qs / frames.size() << " neighbour searches, "
+              << nn / frames.size() << " matched points\n";
     std::cout << frames.size() << " sweeps, " << ms / frames.size()
               << " ms/sweep (front end), " << pipe.rejected
               << " rejected matches\n";

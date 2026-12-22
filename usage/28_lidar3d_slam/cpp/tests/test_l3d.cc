@@ -133,8 +133,11 @@ static void test_ivox() {
   CHECK(tested == 100);
   // far voxels are dropped
   Cloud far{Vec3(500, 0, 0)};
-  map.insert(far, makeT(Mat3::Identity(), Vec3(500, 0, 0)));
-  CHECK(map.size() == 1);
+  for (int i = 0; i < 4; ++i)
+    map.insert(far, makeT(Mat3::Identity(),
+                          Vec3(500 + i, 0, 0))); // prunes every 4th insertion
+  CHECK(map.used == 1); // only the cell of the far point is left (res = 0 keeps
+                        // its duplicates)
 }
 
 static void test_optimizer() {
