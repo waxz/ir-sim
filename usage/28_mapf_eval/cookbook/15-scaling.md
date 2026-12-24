@@ -146,6 +146,40 @@ comparison is confirmed by acting on it.
   excess over CP-SAT by 26–63 %. At 24 robots it was worse on one instance of three (575 against 510). It solved one
   48-robot instance in 1 ms that vanilla LaCAM could not solve in 10 s. Quality, not success, is the issue there.
 
+## Monte-Carlo configuration generation, measured
+
+lacam3's `--pibt-num K` runs PIBT $K$ times per successor, with different random tie-breaks under the same
+constraints. It keeps the candidate with the lowest edge cost plus $\sum_i d_i(\cdot)$. We implemented the same as
+`mc<K>` (`lacam_swap_mc10`), single-threaded. We ran it next to the reference's LaCAM* settings with `--pibt-num 10`
+and threading off, so the same change was measured on both implementations.
+
+**random-32-32-20, 10 instances, 10 s** (all solved; our plans all valid):
+
+| agents | | ours SoL/LB | reference SoL/LB | ours first solution | reference first solution |
+|---|---|---|---|---|---|
+| 200 | 1 PIBT run | 1.634 | 1.608 | 2 ms | 5 ms |
+| 200 | best of 10 | 1.549 (−5 %) | 1.520 (−5 %) | 39 ms | 29 ms |
+| 409 | 1 PIBT run | 2.907 | 2.810 | 9 ms | 15 ms |
+| 409 | best of 10 | 2.724 (−6 %) | 2.639 (−6 %) | 177 ms | 95 ms |
+
+**32 maps, 30 s.** Per map the gain is the same in both: median 3.4 % for ours (0.7–24.4 %, 31 maps) and 3.6 % for
+the reference (0.5–26.1 %, 32 maps). Neither is worse on any map. The first solution takes longer: median 0.78 s,
+max 7.8 s (ours); 0.99 s, max 10.3 s (reference), against 0.10 s and 0.33 s with one run.
+
+**One loss: maze-32-32-4.** Ours with 10 runs solved it with 1 seed of 5 within 30 s; swap alone solved it in
+0.16 s. The reference with 10 runs solves it, slowly: 3–14 s, or 3–24 s without its occasional restarts from the
+start configuration. Two causes, separated by measurement:
+1. **The method:** choosing the candidate closest to the goals steers the depth-first search badly in this maze. In
+   10 s neither implementation finds a solution with 10 runs and no restarts. With 1 run, both do in 0.15–0.25 s.
+2. **Our throughput:** in 10 s ours generates 8,262 configurations against the reference's 13,807 (1.7× fewer).
+   That is enough to miss a 30 s limit where the reference just makes it.
+
+**Conclusion.** Monte-Carlo generation is reproduced: the same 3–6 % gain, the same cost in time, in both
+implementations. It is not where lacam3's big gain comes from (SoL/LB 2.72 against 2.00 at 409 agents). The
+remaining parts are SUO (space-utilisation optimisation) and LNS refinement. It also trades completeness within a
+time limit for quality on maze-like maps, so it should be paired with restarts, or used only once a first solution
+exists.
+
 ## The demo: PIBT gets stuck, LaCAM does not
 
 [`code/ch15_pibt_lacam.py`](code/ch15_pibt_lacam.py), random-32-32-20 scenario 1, 5 s:
@@ -174,4 +208,4 @@ lacam3 uses LNS-style refinement for quality, which is part of point 3 above.
 | project code | [`mapf.hpp`](../cpp/include/irplan/mapf.hpp) (PIBT, LaCAM, rewiring, anytime), `irplan_mapf` CLI, `irplan.solve_mapf` |
 | experiment | [`mapf_bench_cpp.py`](../mapf_bench_cpp.py) (`results/mapf_cpp.jsonl`); [`code/ch15_pibt_lacam.py`](code/ch15_pibt_lacam.py); ir-sim runs in [`mapf_eval.py`](../mapf_eval.py) (8 and 32 robots, 0 contacts) |
 | what it taught us | vanilla LaCAM reproduced; the metric mix-up (chapter 21, case 12); the swap operation is the gap to LaCAM*, confirmed (32/32 maps, 9 ms at 409 agents) |
-| open | Monte-Carlo configuration generation and LNS refinement, each measured alone; quality on narrow-aisle warehouses |
+| open | SUO and LNS refinement, each measured alone; our PIBT throughput (1.7× below the reference); quality on narrow-aisle warehouses |

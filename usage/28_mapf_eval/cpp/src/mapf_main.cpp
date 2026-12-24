@@ -54,7 +54,9 @@ int main(int argc, char** argv) {
   }
   MapfGraph G(g);
   const bool swap = mode.find("swap") != std::string::npos;
-  LaCAM solver(G, S, T, seed, mode.rfind("lacamstar", 0) == 0, swap);
+  const auto mc = mode.find("mc");
+  const int pibt_num = mc == std::string::npos ? 1 : std::max(1, std::atoi(mode.c_str() + mc + 2));
+  LaCAM solver(G, S, T, seed, mode.rfind("lacamstar", 0) == 0, swap, pibt_num);
   MapfResult r = solver.solve(tl, mode.rfind("pibt", 0) == 0);
   std::string valid = r.solved ? check_plan(G, S, T, r.plan) : "n/a";
   std::cout << "{\"solver\": \"irplan_" << mode << "\", \"agents\": " << S.size() << ", \"solved\": " << (r.solved ? 1 : 0)

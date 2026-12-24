@@ -179,8 +179,8 @@ static void mapf_random() {
     if (comp.size() < 60) continue;
     std::shuffle(comp.begin(), comp.end(), rng);
     Config S(comp.begin(), comp.begin() + 20), T(comp.begin() + 20, comp.begin() + 40);
-    for (bool swap : {false, true}) {
-      LaCAM l(G, S, T, trial, false, swap);
+    for (int variant = 0; variant < 3; ++variant) {
+      LaCAM l(G, S, T, trial, false, variant >= 1, variant == 2 ? 5 : 1);
       auto r = l.solve(5.0);
       if (r.solved) {
         ++solved;

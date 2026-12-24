@@ -59,6 +59,7 @@ lacam3 binary ([../reproduction.md](../reproduction.md) section 4, [cookbook cha
 | `lacam` | LaCAM with LaCAM*'s rewiring; stops at the first solution |
 | `lacamstar` | anytime: keeps improving until the time limit (eventually optimal for sum of loss) |
 | `..._swap` | any of the above with PIBT's swap operation (as in lacam3's `pibt.cpp`) |
+| `..._mc<K>` | Monte-Carlo configuration generation: K PIBT runs per successor, keep the best (lacam3's `--pibt-num`) |
 
 ```sh
 ./build/irplan_mapf MAP.map SCEN.scen N TIME_S [seed] [mode]     # one JSON line; plan checked by check_plan
@@ -76,5 +77,6 @@ Both metrics are reported: `sum_of_loss` (lacam3's definition: waits at the goal
 ## Next
 
 - Space-time A* or SIPP with a reservation table, for prioritized planning in C++.
-- Monte-Carlo configuration generation and LNS refinement (the rest of lacam3's engineering), each measured alone.
+- SUO and LNS refinement (the rest of lacam3's engineering), each measured alone.
+- PIBT throughput: 1.7× fewer configurations per second than lacam3 on maze-32-32-4.
 - Optionally, JPS and Theta* on the same grid.

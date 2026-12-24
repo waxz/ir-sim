@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <climits>
+#include <cstdlib>
 #include <cstdint>
 #include <deque>
 #include <memory>
@@ -105,8 +107,10 @@ inline std::string check_plan(const MapfGraph& G, const Config& starts, const Co
 
 class LaCAM {
  public:
-  LaCAM(const MapfGraph& G, Config starts, Config goals, int seed = 0, bool anytime = false, bool swap = false)
-      : G_(G), S_(std::move(starts)), T_(std::move(goals)), n_(S_.size()), rng_(seed), anytime_(anytime), swap_(swap) {
+  LaCAM(const MapfGraph& G, Config starts, Config goals, int seed = 0, bool anytime = false, bool swap = false,
+        int pibt_num = 1)
+      : G_(G), S_(std::move(starts)), T_(std::move(goals)), n_(S_.size()), rng_(seed), anytime_(anytime), swap_(swap),
+        pibt_num_(std::max(1, pibt_num)) {
     dist_.reserve(n_);
     for (int i = 0; i < n_; ++i) dist_.push_back(G_.bfs(T_[i]));
     const size_t V = G_.g.blocked.size();
@@ -417,7 +421,7 @@ class LaCAM {
         }
       }
     };
-    Config Q_to(n_);
+    Config Q_to(n_), Q_try(n_);
     int64_t iter = 0;
     while (!open.empty()) {
       if ((++iter & 255) == 0 && elapsed() > tl) break;
@@ -448,9 +452,22 @@ class LaCAM {
         std::shuffle(cand_.begin(), cand_.end(), rng_);
         for (int v : cand_) N->tree.push_back(new_low(C, i, v));
       }
-      std::fill(Q_to.begin(), Q_to.end(), -1);
-      for (Low* c = C; c && c->who >= 0; c = c->parent) Q_to[c->who] = c->where;
-      if (!pibt_step(N->Q, Q_to, N->order)) continue;
+      // Monte-Carlo configuration generation (lacam3's pibt-num): several PIBT runs with different random
+      // tie-breaks under the same constraints; keep the one with the lowest edge cost + sum of distances
+      bool found = false;
+      int64_t best_f = INT64_MAX;
+      for (int k = 0; k < pibt_num_; ++k) {
+        std::fill(Q_try.begin(), Q_try.end(), -1);
+        for (Low* c = C; c && c->who >= 0; c = c->parent) Q_try[c->who] = c->where;
+        if (!pibt_step(N->Q, Q_try, N->order)) continue;
+        int64_t f = pibt_num_ > 1 ? edge_cost(N->Q, Q_try) + heuristic(Q_try) : 0;
+        if (!found || f < best_f) {
+          best_f = f;
+          Q_to = Q_try;
+          found = true;
+        }
+      }
+      if (!found) continue;
       auto it = explored.find(Q_to);
       if (it != explored.end()) {
         rewire(N, it->second);
@@ -479,6 +496,7 @@ class LaCAM {
   std::mt19937 rng_;
   bool anytime_ = false;
   bool swap_ = false;  // PIBT swap operation
+  int pibt_num_ = 1;   // Monte-Carlo configuration generation: PIBT runs per successor
   std::vector<std::vector<int>> dist_;
   std::vector<int> occ_now_, occ_next_, cand_;
   int64_t pibt_calls_ = 0;

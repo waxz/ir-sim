@@ -38,9 +38,9 @@ Check: `python code/run_all.py` runs every demo, and each demo checks its own cl
 
 ## Open questions the book asks the project
 1. Chapter 15: **answered in part.** PIBT's swap operation closes the gap to the reference LaCAM* settings (32/32
-   maps, 9 ms at 409 agents). Still open: which of lacam3's remaining parts (Monte-Carlo configuration generation,
-   SUO, LNS refinement) brings SoL/LB from 2.8 to 2.0, and does it help on narrow-aisle warehouses, where LaCAM is
-   1.2–1.9× CP-SAT?
+   maps, 9 ms at 409 agents). Monte-Carlo generation gives the same 3–6 % in both implementations, and slows
+   maze-like maps. Still open: does SUO or LNS refinement bring SoL/LB from 2.7 to 2.0 at 409 agents? Does it help
+   on narrow-aisle warehouses, where LaCAM is 1.2–1.9× CP-SAT? And our PIBT throughput is 1.7× below the reference.
 2. Chapter 17: ADG execution in ir-sim with continuous robots. How much margin does following at close range need?
 3. Chapter 5: Theta* or fillets on the same core, against the 29.1 s shortcut baseline of chapter 8.
 4. Chapter 14: CP-SAT with the makespan bound for true sum-of-costs optimality, as the reference for small instances.

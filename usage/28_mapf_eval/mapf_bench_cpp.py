@@ -103,6 +103,27 @@ RUNS = [
         lambda mp, k, n, t: ref(mp, k, n, t, "lacamstar_ref", SOLVERS["lacam2"]),
     ),
     ("lacam3", lambda mp, k, n, t: ref(mp, k, n, t, "lacam3", SOLVERS["lacam3_top"])),
+    ("ours_lacam_swap_mc10", lambda mp, k, n, t: ours(mp, k, n, t, "lacam_swap_mc10")),
+    (
+        "ours_lacamstar_swap_mc10",
+        lambda mp, k, n, t: ours(mp, k, n, t, "lacamstar_swap_mc10"),
+    ),
+    (
+        "lacamstar_ref_mc10",
+        lambda mp, k, n, t: ref(
+            mp,
+            k,
+            n,
+            t,
+            "lacamstar_ref_mc10",
+            [
+                *SOLVERS["lacam2"][: SOLVERS["lacam2"].index("--pibt-num")],
+                "--pibt-num",
+                "10",
+                *SOLVERS["lacam2"][SOLVERS["lacam2"].index("--pibt-num") + 2 :],
+            ],
+        ),
+    ),
 ]
 
 

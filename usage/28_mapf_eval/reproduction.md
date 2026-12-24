@@ -196,3 +196,18 @@ Run the same benchmark alone on the machine.
 **Conclusion: confirmed.** The swap operation accounts for the difference. Our anytime mode does not improve
 large instances within 30 s, and neither do the reference LaCAM* settings. The remaining gap to lacam3 (SoL/LB 2.0
 at 409 agents) is its further engineering. Full tables in [cookbook chapter 15](cookbook/15-scaling.md).
+
+## 6. Monte-Carlo configuration generation (2026-12-24)
+
+Change: `mc10`, 10 PIBT runs per successor, keep the lowest edge cost + sum of distances (as lacam3's
+`--pibt-num 10`). The reference was run with the same change (LaCAM* settings, `--pibt-num 10`, no threads).
+
+- **random-32-32-20, 10 instances:** SoL/LB 1.634 → 1.549 at 200 agents, 2.907 → 2.724 at 409 (reference
+  1.608 → 1.520, 2.810 → 2.639). First solution 9 → 177 ms at 409 agents (reference 15 → 95 ms).
+- **32 maps, 30 s:** per-map gain median 3.4 % (ours, 31 maps) and 3.6 % (reference, 32 maps); never worse. Ours
+  leaves maze-32-32-4 unsolved (1 of 5 seeds solves it), the reference solves it in 3–24 s. Cause, measured: the
+  greedy choice slows both on that maze, and our search throughput is 1.7× lower (8,262 vs 13,807 configurations
+  in 10 s).
+
+**Conclusion: reproduced** (same gain in both). Not the source of lacam3's large gain; that leaves SUO and LNS
+refinement. Full text in [cookbook chapter 15](cookbook/15-scaling.md).
