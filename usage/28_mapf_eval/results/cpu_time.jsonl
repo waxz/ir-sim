@@ -1,0 +1,12 @@
+{"map": "Berlin_1_256", "agents": 1000, "solver": "ours_lacam_swap_lnssipp_sol", "cpu_s": 30.9, "wall_s": 30.86, "threads": 1.0, "max_rss_mb": 509, "sol_lb": 1.011}
+{"map": "Berlin_1_256", "agents": 1000, "solver": "lacam3_vanilla", "cpu_s": 3.4, "wall_s": 3.45, "threads": 0.99, "max_rss_mb": 206, "sol_lb": 1.048}
+{"map": "Berlin_1_256", "agents": 1000, "solver": "lacamstar_ref_lns", "cpu_s": 65.5, "wall_s": 30.99, "threads": 2.11, "max_rss_mb": 1956, "sol_lb": 1.008}
+{"map": "Berlin_1_256", "agents": 1000, "solver": "lacam3", "cpu_s": 184.6, "wall_s": 30.76, "threads": 6.0, "max_rss_mb": 2230, "sol_lb": 1.005}
+{"map": "random-32-32-20", "agents": 409, "solver": "ours_lacam_swap_lnssipp_sol", "cpu_s": 30.0, "wall_s": 30.01, "threads": 1.0, "max_rss_mb": 11, "sol_lb": 2.258}
+{"map": "random-32-32-20", "agents": 409, "solver": "lacam3_vanilla", "cpu_s": 3.3, "wall_s": 3.35, "threads": 1.0, "max_rss_mb": 250, "sol_lb": 4.124}
+{"map": "random-32-32-20", "agents": 409, "solver": "lacamstar_ref_lns", "cpu_s": 73.0, "wall_s": 30.99, "threads": 2.36, "max_rss_mb": 2808, "sol_lb": 2.338}
+{"map": "random-32-32-20", "agents": 409, "solver": "lacam3", "cpu_s": 225.5, "wall_s": 30.09, "threads": 7.5, "max_rss_mb": 312, "sol_lb": 1.917}
+{"map": "maze-32-32-4", "agents": 395, "solver": "ours_lacam_swap_lnssipp_sol", "cpu_s": 29.7, "wall_s": 30.22, "threads": 0.98, "max_rss_mb": 45, "sol_lb": 6.367}
+{"map": "maze-32-32-4", "agents": 395, "solver": "lacam3_vanilla", "cpu_s": 31.2, "wall_s": 31.27, "threads": 1.0, "max_rss_mb": 3036, "sol_lb": 0.0}
+{"map": "maze-32-32-4", "agents": 395, "solver": "lacamstar_ref_lns", "cpu_s": 70.6, "wall_s": 31.96, "threads": 2.21, "max_rss_mb": 5900, "sol_lb": 3.915}
+{"map": "maze-32-32-4", "agents": 395, "solver": "lacam3", "cpu_s": 139.8, "wall_s": 30.32, "threads": 4.61, "max_rss_mb": 770, "sol_lb": 4.327}

@@ -297,6 +297,9 @@ scored by SoC): median 0.999 × CP-SAT's sum of costs, at most 1.035, in 10 s ag
 2. **Optimise the metric you report.** The same refiner made the reported metric better or worse depending only on
    its objective.
 3. What remains of lacam3's lead is on dense maps, from LaCAM* running in parallel with refinement, and from SUO.
+   Part of the lead at equal wall time is compute: lacam3 uses 4.6–7.5 cores, ours one. Given lacam3's CPU-seconds,
+   ours closes the gap to 0.2 % on Berlin and 7 % on random-32-32-20, and not at all on maze-32-32-4
+   ([gap_report.md](../gap_report.md)).
 
 ## The demo: PIBT gets stuck, LaCAM does not
 
