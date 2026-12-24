@@ -1,7 +1,7 @@
 # The path-planning cookbook
 
 From "where can the robot be?" to planning for a thousand robots at once: geometry, robot models, search, sampling,
-optimal planning, many robots, and putting plans onto real machines. 22 chapters, beginner to PhD level.
+optimal planning, many robots, and putting plans onto real machines. 23 chapters, beginner to PhD level.
 
 **How it differs from a textbook**
 - **Everything runs.** Each number quoted from the book's own code is printed by a program in [`code/`](code/), and
@@ -54,16 +54,18 @@ what the result changed. The rules are in [MIRROR.md](MIRROR.md).
 | 20 | [Evaluation, benchmarks, reproduction](20-evaluation.md) | all |
 | 21 | [Case studies: what went wrong here](21-case-studies.md) | all |
 | 22 | [Doing research in planning](22-research.md) | PhD |
+| 23 | [Progress and lessons: where the project stands](23-progress-and-lessons.md) | all |
 | | [Reading list](READING.md) | |
 
 ## Paths
+- **Where does the project stand?** 23, then [gap_report.md](../gap_report.md).
 - **One weekend:** 1, 2, 3, 4, then run `code/ch04_search.py` and `code/ch03_maps.py`.
 - **My robot must get from A to B:** 1–5, 8, 10, 21.
 - **My robot is a car:** 2, 6, 7, 8.
 - **Several robots in one warehouse:** 11, 12, 15, 16, 17, 21.
 - **I need optimal answers:** 4, 8, 13, 14, 19.
 - **My planner works in tests and fails on the robot:** 3, 10, 17, 21.
-- **I compare my method with a paper:** 20, 21, 22.
+- **I compare my method with a paper:** 20, 21, 22, 23.
 - **I start a PhD:** all, then 19, 22, and reproduce one published table.
 
 ## Run the code

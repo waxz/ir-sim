@@ -35,6 +35,7 @@ Check: `python code/run_all.py` runs every demo, and each demo checks its own cl
 | 17 execution | `run` in [`mapf_eval.py`](../mapf_eval.py) | [`code/ch17_execution.py`](code/ch17_execution.py) | ADG in the demo, not yet in ir-sim |
 | 20 evaluation | all benchmark scripts | [reproduction.md](../reproduction.md) | in use |
 | 21 case studies | – | – | eighteen cases |
+| 23 progress and lessons | all of `usage/28_mapf_eval` | [gap_report.md](../gap_report.md), [reproduction.md](../reproduction.md) | snapshot 2026-12-25 |
 
 ## Open questions the book asks the project
 1. Chapter 15: **mostly answered.** PIBT swap, Monte-Carlo generation and LNS refinement (with SIPP and the matching
