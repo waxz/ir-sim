@@ -16,7 +16,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = "/mnt/disk-1/dev/planning_bench"
+# benchmark data (data/mapf) and the lacam3 build (ext/lacam3/build/main); see README "Setup"
+ROOT = os.environ.get("PLANNING_BENCH", "/mnt/disk-1/dev/planning_bench")
 BIN = f"{ROOT}/ext/lacam3/build/main"
 DATA = f"{ROOT}/data/mapf"
 HERE = os.path.dirname(os.path.abspath(__file__))
