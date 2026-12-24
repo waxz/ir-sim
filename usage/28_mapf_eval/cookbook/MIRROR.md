@@ -34,13 +34,12 @@ Check: `python code/run_all.py` runs every demo, and each demo checks its own cl
 | 16 allocation | [`task_alloc.py`](../task_alloc.py) | [README.md](../README.md) | comparison only |
 | 17 execution | `run` in [`mapf_eval.py`](../mapf_eval.py) | [`code/ch17_execution.py`](code/ch17_execution.py) | ADG in the demo, not yet in ir-sim |
 | 20 evaluation | all benchmark scripts | [reproduction.md](../reproduction.md) | in use |
-| 21 case studies | – | – | seventeen cases |
+| 21 case studies | – | – | eighteen cases |
 
 ## Open questions the book asks the project
-1. Chapter 15: **mostly answered.** PIBT swap closes the gap to the reference LaCAM* settings. Monte-Carlo
-   generation gives 3-6 % in both implementations. LNS refinement is the big lever: 1.63 -> 1.23 SoL/LB at 200 agents,
-   and CP-SAT quality on our warehouse in 10 s. Still open: SIPP for the refiner (ours manages 1-90 rounds on 1,000-agent
-   maps), SUO, refinement in parallel with LaCAM*, PIBT throughput (1.7x below the reference).
+1. Chapter 15: **mostly answered.** PIBT swap, Monte-Carlo generation and LNS refinement (with SIPP and the matching
+   objective) are reproduced; over 32 maps ours reaches SoL/LB 1.305 against 1.373 for the reference refiner and 1.266
+   for full lacam3. Still open: dense rooms and mazes (refinement in parallel with LaCAM*), SUO, PIBT throughput.
 2. Chapter 17: ADG execution in ir-sim with continuous robots. How much margin does following at close range need?
 3. Chapter 5: Theta* or fillets on the same core, against the 29.1 s shortcut baseline of chapter 8.
 4. Chapter 14: CP-SAT with the makespan bound for true sum-of-costs optimality, as the reference for small instances.

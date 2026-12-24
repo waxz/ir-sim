@@ -227,3 +227,19 @@ refiner (`--refiner-num 1`; needs multi-threading on, see cookbook case 17).
   CP-SAT values (368 vs 380, 514 vs 516): CP-SAT's optimum is only among minimum-makespan plans.
 
 **Conclusion: reproduced** on small and medium instances; limited by low-level search speed on large ones (SIPP next).
+
+## 8. SIPP in the refiner, and the refiner's objective (2026-12-25)
+
+Change: SIPP instead of space-time A* in the LNS refiner (`_lnssipp`), with either objective: arrival time (sum of
+costs) or lacam3's sum of loss (`_lnssipp_sol`).
+
+- **Speed:** hundreds to thousands of LNS rounds in 30 s on the 1,000-agent maps (A*: 1-90).
+- **Objective:** the SoC objective lowered SoC but raised SoL on large maps (brc202d SoL/LB 1.085 -> 1.198). The SoL
+  objective: 1.022 (reference refiner 1.036).
+- **32 maps, 30 s, SoL/LB median:** ours (SIPP, SoL) 1.305; reference LaCAM* + refiner 1.373; lacam3 full 1.266.
+  Ours <= reference on 19/32 maps, within 2 % of lacam3 on 15, better than lacam3 on 5. Behind on dense rooms and
+  mazes. All 32 plans valid.
+- **random-32-32-20, 10 s:** SoL/LB 1.173 at 200 agents (lacam3 full 1.185), 2.444 at 409 (lacam3 2.002).
+- **Our warehouse vs CP-SAT (SoC objective):** median 0.999 x CP-SAT, max 1.035 (`results/warehouse_vs_cpsat_sipp.md`).
+
+**Conclusion.** The refiner is reproduced, including its speed. The remaining gap to lacam3 is on dense maps.

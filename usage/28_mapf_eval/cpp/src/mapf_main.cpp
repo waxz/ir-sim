@@ -64,7 +64,8 @@ int main(int argc, char** argv) {
   const bool lns = mode.find("lns") != std::string::npos;
   if (lns && r.solved && r.seconds < tl) {
     auto t0 = std::chrono::steady_clock::now();
-    r.plan = refine_lns(G, S, T, solver.distances(), std::move(r.plan), tl - r.seconds, seed, &rs);
+    r.plan = refine_lns(G, S, T, solver.distances(), std::move(r.plan), tl - r.seconds, seed, &rs,
+                        mode.find("lnssipp") != std::string::npos, mode.find("_sol") != std::string::npos);
     r.seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     fill_metrics(r, T);
   }

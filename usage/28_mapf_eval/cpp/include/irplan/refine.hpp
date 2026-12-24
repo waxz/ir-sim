@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <climits>
 #include <cstdint>
 #include <numeric>
 #include <queue>
@@ -55,6 +56,27 @@ class CollisionTable {
         if (j == k) return false;
     return true;
   }
+  // maximal free time intervals [a, b] at v (b = INF for the open last one); none after another agent rests at v
+  static constexpr int INF = INT32_MAX / 2;
+  void safe_intervals(int v, std::vector<std::pair<int, int>>& out) const {
+    out.clear();
+    int rest = INF;
+    for (int T : rest_[v]) rest = std::min(rest, T);
+    const auto& b = body_[v];
+    int start = 0;
+    const int tmax = std::min(int(b.size()), rest);
+    for (int t = 0; t < tmax; ++t) {
+      if (b[t].empty()) continue;
+      if (start <= t - 1) out.emplace_back(start, t - 1);
+      start = t + 1;
+    }
+    if (rest == INF) {
+      out.emplace_back(start, INF);
+    } else if (start <= rest - 1) {
+      out.emplace_back(start, rest - 1);
+    }
+  }
+
   // the agent may stop at v only after every other visit of v; -1 if nobody visits; INT32_MAX if someone rests there
   int last_visit(int v) const {
     if (!rest_[v].empty()) return INT32_MAX;
@@ -109,14 +131,112 @@ inline std::vector<int> st_astar(const MapfGraph& G, const CollisionTable& CT, c
   return {};
 }
 
+// SIPP (Phillips and Likhachev 2011), as in lacam3's sipp.cpp but minimising the arrival time: states are (vertex,
+// safe interval) reached as early as possible; waiting inside an interval is implicit. Exact for the same problem as
+// st_astar: the same arrival time, fewer states on long paths.
+// loss = false: minimise the arrival time (sum of costs). loss = true: minimise the path loss (lacam3's sum of loss):
+// waiting at the own goal is free, leaving it costs 1, and the agent leaves its goal as late as possible.
+inline std::vector<int> sipp(const MapfGraph& G, const CollisionTable& CT, const std::vector<int>& dist, int s, int g,
+                             int bound, bool loss = false) {
+  constexpr int INF = CollisionTable::INF;
+  const int after = CT.last_visit(g);
+  if (after == INT32_MAX) return {};
+  std::unordered_map<int, std::vector<std::pair<int, int>>> si_cache;
+  auto intervals = [&](int v) -> const std::vector<std::pair<int, int>>& {
+    auto it = si_cache.find(v);
+    if (it != si_cache.end()) return it->second;
+    auto& w = si_cache[v];
+    CT.safe_intervals(v, w);
+    return w;
+  };
+  struct Node {
+    int v, lo, hi, t, g, parent;  // vertex, safe interval [lo, hi], arrival time, cost so far, parent node
+  };
+  std::vector<Node> nodes;
+  std::unordered_map<int64_t, int> best;  // (vertex, interval start) -> lowest cost so far
+  auto key = [](int v, int lo) { return (int64_t(v) << 32) | uint32_t(lo); };
+  struct QI {
+    int f, g, id;
+  };
+  auto cmp = [](const QI& a, const QI& b) { return a.f > b.f || (a.f == b.f && a.g < b.g); };
+  std::priority_queue<QI, std::vector<QI>, decltype(cmp)> open(cmp);
+  const auto& si0 = intervals(s);
+  if (si0.empty() || si0[0].first != 0) return {};
+  nodes.push_back({s, si0[0].first, si0[0].second, 0, 0, -1});
+  best[key(s, si0[0].first)] = 0;
+  open.push({dist[s], 0, 0});
+  while (!open.empty()) {
+    QI q = open.top();
+    open.pop();
+    const Node n = nodes[q.id];
+    if (best[key(n.v, n.lo)] < n.g) continue;  // stale
+    if (n.v == g && n.hi == INF && n.t > after) {
+      std::vector<int> path(n.t + 1);
+      int id = q.id;
+      int t_next = n.t + 1;
+      while (id != -1) {  // node id occupies its vertex from its arrival until the next node's departure
+        const Node& m = nodes[id];
+        for (int t = m.t; t < t_next; ++t) path[t] = m.v;
+        t_next = m.t;
+        id = m.parent;
+      }
+      return path;
+    }
+    for (int u : G.nbr[n.v]) {
+      for (const auto& [lo, hi] : intervals(u)) {
+        if (lo > n.hi + 1) break;
+        if (hi <= n.t) continue;
+        // departure t from n.v with arrival t+1 in [lo, hi], while n.v is still free, and no swap: the earliest,
+        // or (loss objective, leaving the own goal) the latest, since waiting there is free
+        int t_arr = -1;
+        const int t_lo = std::max(n.t, lo - 1), t_hi = std::min(n.hi, hi - 1);
+        if (loss && n.v == g) {
+          for (int t = std::min(t_hi, INF - 2); t >= t_lo; --t) {
+            if (t_hi >= INF - 2) break;  // open interval on both sides: leaving later is never needed
+            if (CT.edge_free(n.v, u, t)) {
+              t_arr = t + 1;
+              break;
+            }
+          }
+          if (t_arr < 0 && t_hi >= INF - 2) {
+            for (int t = t_lo; t <= t_hi; ++t)
+              if (CT.edge_free(n.v, u, t)) {
+                t_arr = t + 1;
+                break;
+              }
+          }
+        } else {
+          for (int t = t_lo; t <= t_hi; ++t) {
+            if (CT.edge_free(n.v, u, t)) {
+              t_arr = t + 1;
+              break;
+            }
+          }
+        }
+        if (t_arr < 0) continue;
+        const int g_new = loss ? n.g + (n.v != g ? t_arr - n.t : 1) : t_arr;
+        if (g_new + dist[u] > bound) continue;
+        const int64_t k = key(u, lo);
+        auto it = best.find(k);
+        if (it != best.end() && it->second <= g_new) continue;
+        best[k] = g_new;
+        nodes.push_back({u, lo, hi, t_arr, g_new, q.id});
+        open.push({g_new + dist[u], g_new, int(nodes.size()) - 1});
+      }
+    }
+  }
+  return {};
+}
+
 struct RefineStats {
   int64_t iterations = 0, accepted = 0, cost_before = 0, cost_after = 0;
 };
 
-// plan: configurations (plan[t][i]); returns the refined plan (same format), never worse in sum of costs.
+// plan: configurations (plan[t][i]); returns the refined plan (same format), never worse in the chosen cost.
 inline std::vector<Config> refine_lns(const MapfGraph& G, const Config& starts, const Config& goals,
                                       const std::vector<std::vector<int>>& dist, std::vector<Config> plan,
-                                      double seconds, int seed, RefineStats* stats = nullptr) {
+                                      double seconds, int seed, RefineStats* stats = nullptr,
+                                      bool use_sipp = false, bool loss = false) {
   const auto t0 = std::chrono::steady_clock::now();
   auto elapsed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
   const int n = int(starts.size());
@@ -128,7 +248,14 @@ inline std::vector<Config> refine_lns(const MapfGraph& G, const Config& starts, 
     while (last > 0 && plan[last - 1][i] == goals[i]) --last;
     for (int t = 0; t <= last; ++t) paths[i].push_back(plan[t][i]);
   }
-  auto cost = [&](const std::vector<int>& p) { return int64_t(p.size()) - 1; };
+  // path cost: arrival time (sum of costs) or path loss (sum of loss, lacam3's metric)
+  auto cost = [&](const std::vector<int>& p) {
+    if (!loss) return int64_t(p.size()) - 1;
+    int64_t c = 0;
+    for (size_t t = 1; t < p.size(); ++t) c += (p[t - 1] != p.back() || p[t] != p.back());
+    return c;
+  };
+  if (loss) use_sipp = true;  // the loss objective is implemented in SIPP only
   CollisionTable CT(G.g.blocked.size());
   for (int i = 0; i < n; ++i) CT.enroll(i, paths[i]);
   RefineStats st;
@@ -155,7 +282,8 @@ inline std::vector<Config> refine_lns(const MapfGraph& G, const Config& starts, 
       for (int a = 0; a < m; ++a) {
         int i = order[k * m + a];
         int bound = int(old_cost - new_cost);  // this agent's arrival may use what is left of the group's budget
-        np[a] = st_astar(G, CT, dist[i], starts[i], goals[i], bound, horizon);
+        np[a] = use_sipp ? sipp(G, CT, dist[i], starts[i], goals[i], bound, loss)
+                         : st_astar(G, CT, dist[i], starts[i], goals[i], bound, horizon);
         if (np[a].empty()) {
           ok = false;
           for (int b = 0; b < a; ++b) CT.clear(order[k * m + b], np[b]);

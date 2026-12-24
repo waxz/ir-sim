@@ -60,7 +60,9 @@ lacam3 binary ([../reproduction.md](../reproduction.md) section 4, [cookbook cha
 | `lacamstar` | anytime: keeps improving until the time limit (eventually optimal for sum of loss) |
 | `..._swap` | any of the above with PIBT's swap operation (as in lacam3's `pibt.cpp`) |
 | `..._mc<K>` | Monte-Carlo configuration generation: K PIBT runs per successor, keep the best (lacam3's `--pibt-num`) |
-| `..._lns` | after the first solution, LNS refinement until the time limit ([`refine.hpp`](include/irplan/refine.hpp)) |
+| `..._lns` | after the first solution, LNS refinement until the time limit with space-time A* ([`refine.hpp`](include/irplan/refine.hpp)) |
+| `..._lnssipp` | the same with SIPP (much faster on large maps), minimising arrival times (sum of costs) |
+| `..._lnssipp_sol` | SIPP refinement minimising lacam3's sum of loss |
 
 ```sh
 ./build/irplan_mapf MAP.map SCEN.scen N TIME_S [seed] [mode]     # one JSON line; plan checked by check_plan
@@ -78,7 +80,7 @@ Both metrics are reported: `sum_of_loss` (lacam3's definition: waits at the goal
 ## Next
 
 - Space-time A* or SIPP with a reservation table, for prioritized planning in C++.
-- SIPP for the LNS refiner (space-time A* manages only 1-90 rounds in 30 s on 1,000-agent maps).
+- Refinement in parallel with LaCAM* search: the remaining gap to lacam3 is on dense rooms and mazes.
 - SUO (space-utilisation optimisation), the last part of lacam3's engineering.
 - PIBT throughput: 1.7× fewer configurations per second than lacam3 on maze-32-32-4.
 - Optionally, JPS and Theta* on the same grid.

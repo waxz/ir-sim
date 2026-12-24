@@ -127,3 +127,14 @@ All happened in this project, in its first weeks.*
   The 29 affected runs were discarded and rerun.
 - **Lesson.** When a switch changes nothing, check that it ran. Option combinations are code paths, and a fixed
   configuration copied from one experiment can silently disable a feature in the next.
+
+## 18. The faster refiner made the result worse
+- **Symptom.** Replacing space-time A* by SIPP in our LNS refiner gave 10–150 times more rounds, and a *worse*
+  reported cost on large maps: sum of loss 1.085 → 1.198 on brc202d.
+- **Believed first.** A bug in SIPP.
+- **Test.** A unit test showed SIPP and A* give the same arrival time on every query. Both metrics on the same run:
+  sum of costs had *improved* (1.333 → 1.292).
+- **Truth.** The refiner minimised arrival times (sum of costs), and the benchmark reports sum of loss, which does not
+  charge for waiting at the goal before stepping aside. More rounds optimised the wrong objective harder. With the
+  sum-of-loss objective in SIPP: brc202d 1.022, better than the reference's refiner (1.036).
+- **Lesson.** Optimise the metric you report. A component that improves its own objective can worsen the system's.

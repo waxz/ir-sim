@@ -105,6 +105,14 @@ RUNS = [
     ("lacam3", lambda mp, k, n, t: ref(mp, k, n, t, "lacam3", SOLVERS["lacam3_top"])),
     ("ours_lacam_swap_lns", lambda mp, k, n, t: ours(mp, k, n, t, "lacam_swap_lns")),
     (
+        "ours_lacam_swap_lnssipp",
+        lambda mp, k, n, t: ours(mp, k, n, t, "lacam_swap_lnssipp"),
+    ),
+    (
+        "ours_lacam_swap_lnssipp_sol",
+        lambda mp, k, n, t: ours(mp, k, n, t, "lacam_swap_lnssipp_sol"),
+    ),
+    (
         "lacamstar_ref_lns",
         lambda mp, k, n, t: ref(
             mp,

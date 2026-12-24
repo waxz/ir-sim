@@ -134,7 +134,8 @@ py::dict solve_mapf(py::array occupancy, const std::vector<std::pair<int, int>>&
     r = solver.solve(time_limit, mode.rfind("pibt", 0) == 0);
     if (mode.find("lns") != std::string::npos && r.solved && r.seconds < time_limit) {
       auto t0 = std::chrono::steady_clock::now();
-      r.plan = refine_lns(G, S, T, solver.distances(), std::move(r.plan), time_limit - r.seconds, seed);
+      r.plan = refine_lns(G, S, T, solver.distances(), std::move(r.plan), time_limit - r.seconds, seed, nullptr,
+                          mode.find("lnssipp") != std::string::npos, mode.find("_sol") != std::string::npos);
       r.seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
       fill_metrics(r, T);
     }

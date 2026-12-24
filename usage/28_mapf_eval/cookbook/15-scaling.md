@@ -235,6 +235,69 @@ medium instances ours equals the reference. On large ones it is limited by low-l
 warehouses, LaCAM + swap + LNS reaches CP-SAT's quality in a sixth of the time. Still open: SUO, SIPP for the
 refiner, and running refinement in parallel with LaCAM*.
 
+## SIPP in the refiner, and the objective, measured
+
+On large maps our LNS was limited by its low-level planner: space-time A* expands one state per (cell, time step),
+and paths of hundreds of steps on 256 × 256 maps make that slow. **SIPP** (safe interval path planning, Phillips and
+Likhachev 2011) plans over *safe intervals*: for each cell, the maximal time intervals in which no other agent is
+there. A state is (cell, interval), reached as early as possible; waiting inside an interval is implicit. It is exact
+for the same problem: a unit test checks that SIPP and space-time A* give the same arrival time on every query.
+
+**Speed.** In 30 s on the 1,000-agent maps, SIPP runs hundreds to thousands of LNS rounds where A* ran 1–90.
+
+**The objective.** Our first SIPP refiner minimised arrival times (sum of costs, SoC). On brc202d it lowered SoC/LB
+from 1.333 to 1.292 and *raised* sum of loss from 1.085 to 1.198. The two metrics reward different behaviour. Sum of
+loss does not charge an agent for waiting at its goal before stepping aside. A planner that minimises arrival time
+replaces "rest at the goal, step aside, come back" with "wait elsewhere, arrive once". That is cheaper in SoC and
+dearer in SoL. With A* this was hidden by the few rounds it ran (case 18 in chapter 21). We added the reference's SoL
+objective to SIPP: leaving the own goal costs 1, waiting there is free, and the agent leaves its goal as late as
+possible. Modes: `lacam_swap_lnssipp` (SoC) and `lacam_swap_lnssipp_sol` (SoL).
+
+**random-32-32-20, 10 instances, 10 s** (medians; all our plans valid):
+
+| agents | refiner | SoL/LB | SoC/LB |
+|---|---|---|---|
+| 200 | ours, A* | 1.226 | 1.290 |
+| 200 | ours, SIPP, SoC objective | 1.214 | **1.217** |
+| 200 | ours, SIPP, SoL objective | **1.173** | 1.279 |
+| 200 | reference refiner | 1.224 | 1.359 |
+| 200 | lacam3, full | 1.185 | 1.283 |
+| 409 | ours, A* | 2.538 | 3.089 |
+| 409 | ours, SIPP, SoC objective | 2.442 | **2.491** |
+| 409 | ours, SIPP, SoL objective | 2.444 | 2.994 |
+| 409 | reference refiner | 2.486 | 2.925 |
+| 409 | lacam3, full | **2.002** | **2.317** |
+
+Each objective wins on its own metric. At 200 agents, refinement alone with the SoL objective beats full lacam3 on
+lacam3's own metric.
+
+**32 maps, 30 s** (SoL/LB medians; all solved, all our plans valid):
+
+| | SoL/LB | SoC/LB |
+|---|---|---|
+| ours, LaCAM + swap, no refinement | 1.695 | 2.094 |
+| ours, A* LNS | 1.384 | 1.763 |
+| ours, SIPP LNS, SoC objective | 1.520 | 1.572 |
+| ours, SIPP LNS, SoL objective | **1.305** | 1.534 |
+| reference LaCAM* + refiner | 1.373 | 1.745 |
+| lacam3, full | 1.266 | 1.435 |
+
+Per map, ours (SIPP, SoL objective) is equal to or better than the reference refiner on 19 of 32 maps, within 2 % of
+full lacam3 on 15, and better than lacam3 on 5 (maze-128-128-10 1.108 vs 1.259, ht_mansion_n 1.413 vs 1.454,
+empty-16-16 1.167 vs 1.227, empty-8-8, w_woundedcoast). It is behind on the dense rooms and mazes (maze-32-32-4: 6.38
+against the reference's 3.57; den312d, room-64-64-8). There LaCAM's first solution is poor, and the reference keeps
+improving the search itself (LaCAM*) in parallel with refining.
+
+**Our warehouse, against CP-SAT** ([`warehouse_vs_cpsat.py`](../warehouse_vs_cpsat.py), SoC objective since CP-SAT is
+scored by SoC): median 0.999 × CP-SAT's sum of costs, at most 1.035, in 10 s against 60 s with 8 workers. Below three
+"proved optima" of the minimum-makespan model: 368 vs 380, 340 vs 341, 514 vs 516.
+
+**Conclusions.**
+1. SIPP removes the large-map bottleneck of the refiner, as the reference's author found.
+2. **Optimise the metric you report.** The same refiner made the reported metric better or worse depending only on
+   its objective.
+3. What remains of lacam3's lead is on dense maps, from LaCAM* running in parallel with refinement, and from SUO.
+
 ## The demo: PIBT gets stuck, LaCAM does not
 
 [`code/ch15_pibt_lacam.py`](code/ch15_pibt_lacam.py), random-32-32-20 scenario 1, 5 s:
@@ -263,4 +326,4 @@ lacam3 uses LNS-style refinement for quality, which is part of point 3 above.
 | project code | [`mapf.hpp`](../cpp/include/irplan/mapf.hpp) (PIBT, LaCAM, rewiring, anytime), `irplan_mapf` CLI, `irplan.solve_mapf` |
 | experiment | [`mapf_bench_cpp.py`](../mapf_bench_cpp.py) (`results/mapf_cpp.jsonl`); [`code/ch15_pibt_lacam.py`](code/ch15_pibt_lacam.py); ir-sim runs in [`mapf_eval.py`](../mapf_eval.py) (8 and 32 robots, 0 contacts) |
 | what it taught us | vanilla LaCAM reproduced; the metric mix-up (chapter 21, case 12); the swap operation is the gap to LaCAM*, confirmed (32/32 maps, 9 ms at 409 agents) |
-| open | SIPP for the refiner (our LNS manages 1–90 rounds on 1,000-agent maps); SUO; refinement in parallel with LaCAM*; PIBT throughput |
+| open | refinement in parallel with LaCAM* (dense maps); SUO; PIBT throughput |

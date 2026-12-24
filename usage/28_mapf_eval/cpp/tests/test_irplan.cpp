@@ -195,6 +195,14 @@ static void mapf_random() {
           CHECK(check_plan(G, S, T, q.plan).empty());
           CHECK(q.sum_of_costs <= r.sum_of_costs);
           CHECK(rs.cost_after == q.sum_of_costs);
+          // SIPP with the sum-of-loss objective: valid, never worse in sum of loss
+          RefineStats rl;
+          MapfResult w;
+          w.plan = refine_lns(G, S, T, l.distances(), r.plan, 0.2, trial, &rl, true, true);
+          fill_metrics(w, T);
+          CHECK(check_plan(G, S, T, w.plan).empty());
+          CHECK(w.sum_of_loss <= r.sum_of_loss);
+          CHECK(rl.cost_after == w.sum_of_loss);
         }
       }
     }
@@ -202,9 +210,61 @@ static void mapf_random() {
   CHECK(solved > 0);
 }
 
+
+static void sipp_equals_astar() {
+  // on collision tables built from LaCAM plans, SIPP and space-time A* give the same arrival time, and SIPP's path
+  // is conflict-free against the table
+  std::mt19937 rng(11);
+  int compared = 0;
+  for (int trial = 0; trial < 15; ++trial) {
+    Grid g(14, 14);
+    for (auto& b : g.blocked) b = (rng() % 6) == 0;
+    MapfGraph G(g);
+    std::vector<int> fr;
+    for (int k = 0; k < int(g.blocked.size()); ++k)
+      if (!g.blocked[k]) fr.push_back(k);
+    auto d = G.bfs(fr[rng() % fr.size()]);
+    std::vector<int> comp;
+    for (int k : fr)
+      if (d[k] != INT32_MAX) comp.push_back(k);
+    if (comp.size() < 60) continue;
+    std::shuffle(comp.begin(), comp.end(), rng);
+    Config S(comp.begin(), comp.begin() + 25), T(comp.begin() + 25, comp.begin() + 50);
+    LaCAM l(G, S, T, trial, false, true);
+    auto r = l.solve(5.0);
+    if (!r.solved) continue;
+    const int n = int(S.size());
+    std::vector<std::vector<int>> paths(n);
+    for (int i = 0; i < n; ++i) {
+      int last = int(r.plan.size()) - 1;
+      while (last > 0 && r.plan[last - 1][i] == T[i]) --last;
+      for (int t = 0; t <= last; ++t) paths[i].push_back(r.plan[t][i]);
+    }
+    CollisionTable CT(g.blocked.size());
+    for (int i = 0; i < n; ++i) CT.enroll(i, paths[i]);
+    for (int i = 0; i < n; ++i) {
+      CT.clear(i, paths[i]);
+      auto a = st_astar(G, CT, l.distances()[i], S[i], T[i], 1 << 20, 400);
+      auto b = sipp(G, CT, l.distances()[i], S[i], T[i], 1 << 20);
+      CHECK(a.size() == b.size());
+      if (!b.empty()) {
+        ++compared;
+        CHECK(b.front() == S[i] && b.back() == T[i]);
+        for (size_t t = 1; t < b.size(); ++t) {
+          CHECK(CT.vertex_free(b[t], int(t)));
+          if (b[t] != b[t - 1]) CHECK(CT.edge_free(b[t - 1], b[t], int(t) - 1));
+        }
+      }
+      CT.enroll(i, paths[i]);
+    }
+  }
+  CHECK(compared > 100);
+}
+
 int main() {
   mapf_small();
   mapf_random();
+  sipp_equals_astar();
   empty_grid_octile();
   no_corner_cutting();
   unreachable_and_blocked_endpoints();
