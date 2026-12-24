@@ -3,11 +3,13 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <chrono>
 #include <memory>
 
 #include "irplan/astar.hpp"
 #include "irplan/grid.hpp"
 #include "irplan/mapf.hpp"
+#include "irplan/refine.hpp"
 
 namespace py = pybind11;
 using namespace irplan;
@@ -130,6 +132,12 @@ py::dict solve_mapf(py::array occupancy, const std::vector<std::pair<int, int>>&
   const int pibt_num = mc == std::string::npos ? 1 : std::max(1, std::atoi(mode.c_str() + mc + 2));
   LaCAM solver(G, S, T, seed, mode.rfind("lacamstar", 0) == 0, swap, pibt_num);
     r = solver.solve(time_limit, mode.rfind("pibt", 0) == 0);
+    if (mode.find("lns") != std::string::npos && r.solved && r.seconds < time_limit) {
+      auto t0 = std::chrono::steady_clock::now();
+      r.plan = refine_lns(G, S, T, solver.distances(), std::move(r.plan), time_limit - r.seconds, seed);
+      r.seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      fill_metrics(r, T);
+    }
     if (r.solved) valid = check_plan(G, S, T, r.plan);
   }
   py::dict d;

@@ -8,7 +8,7 @@ optimal planning, many robots, and putting plans onto real machines. 22 chapters
   each program checks its own claims. Run `python code/run_all.py`.
 - **Published results, reproduced.** MovingAI's optimal path lengths (all 5,140 queries on 6 maps) and the lacam3
   paper's main result (28.2 % against about 30 %) were re-run here, not quoted ([chapter 20](20-evaluation.md)).
-- **Our own failures.** [Chapter 21](21-case-studies.md) collects sixteen of them. For each it gives the symptom,
+- **Our own failures.** [Chapter 21](21-case-studies.md) collects seventeen of them. For each it gives the symptom,
   what we wrongly believed first, the test that settled it, and the lesson.
 - **A testbed.** Plans are executed in [ir-sim](https://github.com/hanruihua/ir-sim), where contacts are counted.
 

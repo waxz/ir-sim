@@ -6,6 +6,7 @@
 #include "irplan/astar.hpp"
 #include "irplan/grid.hpp"
 #include "irplan/mapf.hpp"
+#include "irplan/refine.hpp"
 
 using namespace irplan;
 
@@ -186,6 +187,15 @@ static void mapf_random() {
         ++solved;
         CHECK(check_plan(G, S, T, r.plan).empty());
         CHECK(r.sum_of_loss >= r.sum_of_loss_lb);
+        if (variant == 1) {  // LNS refinement: still valid, never worse in sum of costs
+          RefineStats rs;
+          MapfResult q;
+          q.plan = refine_lns(G, S, T, l.distances(), r.plan, 0.2, trial, &rs);
+          fill_metrics(q, T);
+          CHECK(check_plan(G, S, T, q.plan).empty());
+          CHECK(q.sum_of_costs <= r.sum_of_costs);
+          CHECK(rs.cost_after == q.sum_of_costs);
+        }
       }
     }
   }

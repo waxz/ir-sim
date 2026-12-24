@@ -103,6 +103,24 @@ RUNS = [
         lambda mp, k, n, t: ref(mp, k, n, t, "lacamstar_ref", SOLVERS["lacam2"]),
     ),
     ("lacam3", lambda mp, k, n, t: ref(mp, k, n, t, "lacam3", SOLVERS["lacam3_top"])),
+    ("ours_lacam_swap_lns", lambda mp, k, n, t: ours(mp, k, n, t, "lacam_swap_lns")),
+    (
+        "lacamstar_ref_lns",
+        lambda mp, k, n, t: ref(
+            mp,
+            k,
+            n,
+            t,
+            "lacamstar_ref_lns",
+            # lacam3 starts refiners only when multi-threading is on (planner.cpp, set_refiner)
+            [
+                x
+                for x in SOLVERS["lacam2"]
+                if x not in ("--no-refiner", "--no-multi-thread")
+            ]
+            + ["--refiner-num", "1"],
+        ),
+    ),
     ("ours_lacam_swap_mc10", lambda mp, k, n, t: ours(mp, k, n, t, "lacam_swap_mc10")),
     (
         "ours_lacamstar_swap_mc10",

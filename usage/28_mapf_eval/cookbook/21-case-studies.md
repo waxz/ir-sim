@@ -101,6 +101,8 @@ All happened in this project, in its first weeks.*
   instances). And lacam3's 1.017 was SoL, not SoC (case 12). On the same metric (SoC/LB), CP-SAT's plan is the
   *better* one: 1.023 against lacam3's 1.044 (`mapf_vs_lacam3.py 25`, rerun). Also, the 60 s limit excluded model
   building: 77–82 s in total.
+- **Later confirmation.** LNS refinement found plans *cheaper* than CP-SAT's "proved optimal" ones on our warehouse:
+  368 against 380 (24 robots) and 514 against 516 (32 robots), with a longer makespan.
 - **Lesson.** Optimal for *which* problem, on *which* metric, in *how much* wall-clock time. Chapter 14.
 
 ## 15. A routing plan that broke its own limit
@@ -113,3 +115,15 @@ All happened in this project, in its first weeks.*
   At 409 agents it made 2 of 3 seeds fail.
 - **Truth.** The reference uses random ties only; the gap we were chasing was case 12, not PIBT.
 - **Lesson.** Change one thing, on many instances, against a fixed metric. Find the cause before the cure.
+
+## 17. A reference feature that never ran
+- **Symptom.** The reference LaCAM* with its refiner switched on gave exactly the same costs as without it: SoL/LB
+  1.608 and 2.810, to the last digit, on 20 instances.
+- **Believed first.** Nothing. Identical numbers to three decimals are not a result, they are a sign that the
+  switch did nothing.
+- **Test.** Read when the reference starts its refiners: `set_refiner` returns early unless multi-threading is on.
+  Our configuration, copied from the paper's LaCAM* settings, contained `--no-multi-thread`.
+- **Truth.** The refiner was silently disabled. With multi-threading on, the same instance went from 1.534 to 1.237.
+  The 29 affected runs were discarded and rerun.
+- **Lesson.** When a switch changes nothing, check that it ran. Option combinations are code paths, and a fixed
+  configuration copied from one experiment can silently disable a feature in the next.

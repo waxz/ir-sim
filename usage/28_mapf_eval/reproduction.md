@@ -211,3 +211,19 @@ Change: `mc10`, 10 PIBT runs per successor, keep the lowest edge cost + sum of d
 
 **Conclusion: reproduced** (same gain in both). Not the source of lacam3's large gain; that leaves SUO and LNS
 refinement. Full text in [cookbook chapter 15](cookbook/15-scaling.md).
+
+## 7. LNS refinement (2026-12-24)
+
+Change: `lacam_swap_lns`, MAPF-LNS after the first solution (groups of 1-30 agents, space-time A*, keep if the
+group's sum of costs does not rise), single-threaded, until the time limit. Reference: LaCAM* settings with one
+refiner (`--refiner-num 1`; needs multi-threading on, see cookbook case 17).
+
+- **random-32-32-20, 10 instances, 10 s:** SoL/LB 1.634 -> 1.226 (200 agents), 2.907 -> 2.538 (409). Reference
+  1.608 -> 1.224, 2.810 -> 2.486. lacam3 full: 1.185, 2.002.
+- **32 maps, 30 s:** median per-map gain 1.2 % (ours) vs 10.8 % (reference). Ours runs 1-90 LNS rounds on the
+  1,000-agent maps and thousands on small ones, where it equals or beats the reference.
+- **Our warehouse vs CP-SAT (10 s vs 60 s):** sum of costs median 1.000 x CP-SAT, max 1.068
+  ([`warehouse_vs_cpsat.py`](warehouse_vs_cpsat.py), `results/warehouse_vs_cpsat.md`). Below two "proved optimal"
+  CP-SAT values (368 vs 380, 514 vs 516): CP-SAT's optimum is only among minimum-makespan plans.
+
+**Conclusion: reproduced** on small and medium instances; limited by low-level search speed on large ones (SIPP next).

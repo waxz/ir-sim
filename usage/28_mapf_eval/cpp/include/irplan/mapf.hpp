@@ -105,6 +105,19 @@ inline std::string check_plan(const MapfGraph& G, const Config& starts, const Co
   return "";
 }
 
+// makespan, sum of costs (until final arrival) and sum of loss (lacam3's definition) of r.plan
+inline void fill_metrics(MapfResult& r, const Config& goals) {
+  r.makespan = int64_t(r.plan.size()) - 1;
+  r.sum_of_costs = r.sum_of_loss = 0;
+  for (size_t i = 0; i < goals.size(); ++i) {
+    int64_t last = r.makespan;
+    while (last > 0 && r.plan[last - 1][i] == goals[i]) --last;
+    r.sum_of_costs += last;
+    for (int64_t t = 1; t <= r.makespan; ++t)
+      r.sum_of_loss += (r.plan[t - 1][i] != goals[i] || r.plan[t][i] != goals[i]);
+  }
+}
+
 class LaCAM {
  public:
   LaCAM(const MapfGraph& G, Config starts, Config goals, int seed = 0, bool anytime = false, bool swap = false,
@@ -144,15 +157,11 @@ class LaCAM {
     }
     r.solved = true;
     r.plan = std::move(plan);
-    r.makespan = int64_t(r.plan.size()) - 1;
-    for (int i = 0; i < n_; ++i) {
-      int64_t last = r.makespan;
-      while (last > 0 && r.plan[last - 1][i] == T_[i]) --last;
-      r.sum_of_costs += last;
-      for (int64_t t = 1; t <= r.makespan; ++t) r.sum_of_loss += (r.plan[t - 1][i] != T_[i] || r.plan[t][i] != T_[i]);
-    }
+    fill_metrics(r, T_);
     return r;
   }
+
+  const std::vector<std::vector<int>>& distances() const { return dist_; }
 
  private:
   // ------------------------------------------------------------------ PIBT

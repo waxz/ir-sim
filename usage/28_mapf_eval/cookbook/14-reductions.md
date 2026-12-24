@@ -45,7 +45,8 @@ Two lessons came from it.
 
 **"Optimal" for which problem.** The model is solved for the smallest feasible $T$ first, and "optimal" was reported at
 that $T$. That is the *minimum sum of costs among minimum-makespan plans*, not the minimum sum of costs
-(chapter 11). The exact demo found such gaps on 13 of 332 tiny instances. A true SoC optimum needs a
+(chapter 11). The exact demo found such gaps on 13 of 332 tiny instances. On our warehouse, LNS refinement later found plans below two of CP-SAT's "proved
+optima" (368 against 380, 514 against 516) by using a longer makespan (chapter 15). A true SoC optimum needs a
 $T$ large enough to contain it. The standard bound is $T\le\max_i d_i+\text{(SoC of a known solution)}-\text{LB}$:
 no agent can be delayed by more than the total delay of a known solution.
 
