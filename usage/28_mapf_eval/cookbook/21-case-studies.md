@@ -1,0 +1,115 @@
+# 21. Case studies: what went wrong here
+
+*Level: all. Each case: the symptom, what we believed first, the test that settled it, the truth, and the lesson.
+All happened in this project, in its first weeks.*
+
+## 1. The planner that ignored the robot
+- **Symptom.** ir-sim's A* and JPS produced plausible paths; driven by a simulated robot they touched obstacles 19–68
+  times per 10 runs.
+- **Believed first.** The follower was sloppy.
+- **Test.** Measure each *planned* path's clearance on a fine distance transform: 0.07 m, with a 0.2–0.5 m robot.
+- **Truth.** The grid check used a one-cell square, not the robot's footprint. 5 of 60 paths kept the radius.
+- **Lesson.** Score the plan before you score the execution. Chapter 5.
+
+## 2. The half-cell offset
+- **Symptom.** On MovingAI maps ir-sim's A* failed 11 of 80 solvable queries ("Open set is empty") and some paths
+  were 5.5 % too long.
+- **Believed first.** The map was read with the wrong axis order.
+- **Test.** A reference A* written to the benchmark's rules matched all 80 published lengths, so the reading was
+  right. Then we replaced ir-sim's cell check with a lookup of the node's own cell: all 5 retested failures solved,
+  the long paths optimal.
+- **Truth.** Nodes at cell corners, map cells from the corner: every check straddled four cells.
+- **Lesson.** One cell convention for the whole program. Chapter 3.
+
+## 3. Shorter than optimal
+- **Symptom.** After fixing case 2, some paths were *shorter* than the published optimum.
+- **Believed first.** A bug in our length computation.
+- **Truth.** ir-sim allows diagonal moves past blocked corners; MovingAI does not. Different move model, different
+  optimum, and an unsafe one for robots.
+- **Lesson.** "Better than optimal" means "a different problem". Chapter 4.
+
+## 4. Seconds for a small grid
+- **Symptom.** ir-sim's A* took 6–15 s per query on 30,000–60,000 cells.
+- **Truth.** A shapely polygon was built for every node check. Our flat-array A* takes milliseconds on the same grids.
+- **Lesson.** Profile before optimising, and the hot path is usually not the search.
+
+## 5. JPS that was not optimal
+- **Symptom.** JPS paths up to 14.7 % longer than MovingAI optima.
+- **Truth, partly.** JPS is optimal on uniform 8-grids when implemented right. The shipped one shares the cell check
+  of case 2; whether that alone explains the extra length was **not isolated**: we replaced the planner instead.
+- **Lesson.** A method's guarantee belongs to a correct implementation.
+
+## 6. The Dubins path that ended elsewhere
+- **Symptom.** The Dubins demo's own check failed: integrated paths ended up to 4.2 m from the goal.
+- **Truth.** A sign error in the last segment of the LRL word. LRL is the rarest shortest word (about 3 % of random
+  queries), so most tests never use it.
+- **Lesson.** Integrate a closed-form path to test it. Chapter 7.
+
+## 7. Smooth is not fast
+- **Symptom.** The check "the smoothed path is the fastest to drive" failed: 30.4 s against 29.1 s for the plain
+  shortcut.
+- **Believed first.** The smoother was under-tuned.
+- **Test.** Four settings; none beat the shortcut, and the most aggressive broke the radius.
+- **Truth.** Gradient smoothing on a raster distance field leaves small kinks, and each kink caps the speed.
+- **Lesson.** Measure the objective you care about. Chapter 8.
+
+## 8. Our ORCA let two robots collide
+- **Symptom.** In the two-agent demo the minimum distance was 0.839 m for a 1.0 m sum of radii.
+- **Truth.** On the cone's legs we took the constraint normal from the correction vector, which points inwards when
+  the relative velocity is already outside the cone. RVO2 always uses the leg's left normal. Fixed: 1.000 m.
+- **Lesson.** Compare with the reference implementation line by line when the geometry is subtle.
+
+## 9. ORCA drove robots into shelves
+- **Symptom.** A* paths plus ir-sim's ORCA: no robot-robot contact, but 4 and 3 shelf contacts in 2 of 3 runs.
+- **Truth.** ORCA was given the other robots and not the static obstacles.
+- **Lesson.** A reactive layer must see everything the robot can hit. Chapter 9.
+
+## 10. The follower measured itself
+- **Symptom.** "Safe" paths with 0.33 m clearance still produced contacts; the robot also took 43 s for a 25 m path at
+  "1 m/s".
+- **Truth.** The waypoint follower switched waypoints 0.3 m early and cut corners. It also scaled the speed by the
+  distance to a lookahead point only 0.15 m away. Fixed follower: 0 contacts, 27 s.
+- **Lesson.** Validate the measuring instrument first. Chapter 10.
+
+## 11. 30 of 32 arrived
+- **Symptom.** A LaCAM plan for 32 robots, executed in ir-sim: 2 robots did not arrive, no contacts.
+- **Believed first.** The plan was wrong.
+- **Test.** The plan was valid by the independent checker; its execution ended at 119.9 s.
+- **Truth.** The executor stopped at a fixed 120 s; the plan was 147 s long. With a limit that follows the plan's
+  length: 32/32.
+- **Lesson.** A time-out is a result about the harness until shown otherwise.
+
+## 12. Ten percent worse, on a different metric
+- **Symptom.** Our LaCAM's solution quality looked 10–15 % worse than lacam3's in vanilla mode.
+- **Believed first.** Missing PIBT details. We added a tie-break rule, and things got worse (case 16).
+- **Test.** Read lacam3's `get_sum_of_loss`: steps where an agent is not *resting at its goal*. Ours counted every step
+  until final arrival.
+- **Truth.** On the same metric, quality on par: SoL/LB 1.253 vs 1.230, 1.634 vs 1.674, 3.066 vs 4.124 on three
+  instances at 50, 200 and 409 agents.
+- **Lesson.** Same instances, same metric, same lower bound. Read the other side's metric code. Chapter 11.
+
+## 13. The dependency graph that never moved
+- **Symptom.** ADG execution of a valid 32-robot plan, with no delays at all, never finished.
+- **Truth.** MAPF plans contain rotation cycles. "The earlier visitor must have left" never lets a cycle start. Fixed
+  with a greatest-fixed-point rule: 0 conflicts under 5 % and 20 % delays.
+- **Lesson.** A grid plan's semantics (simultaneous moves, following) must be preserved or explicitly forbidden.
+  Chapter 17.
+
+## 14. "Optimal" at the wrong makespan
+- **Symptom.** CP-SAT reported optimal at 25 agents (SoC/LB 1.021) while lacam3 seemed to find 1.017.
+- **Truths, two.** CP-SAT's optimum was at the smallest makespan only (chapter 11 shows the gap exactly on tiny
+  instances). And lacam3's 1.017 was SoL, not SoC (case 12). On the same metric (SoC/LB), CP-SAT's plan is the
+  *better* one: 1.023 against lacam3's 1.044 (`mapf_vs_lacam3.py 25`, rerun). Also, the 60 s limit excluded model
+  building: 77–82 s in total.
+- **Lesson.** Optimal for *which* problem, on *which* metric, in *how much* wall-clock time. Chapter 14.
+
+## 15. A routing plan that broke its own limit
+- **Symptom.** cuOpt returned routes, up to 66 long, for a cap of 40.
+- **Truth.** Status 1 = fail. The routes were the best infeasible attempt.
+- **Lesson.** Read the status before the solution. Chapter 16.
+
+## 16. Tuning on single seeds
+- **Symptom.** A tie-break rule (prefer unoccupied cells) in our PIBT seemed to help on one instance at 50 agents.
+  At 409 agents it made 2 of 3 seeds fail.
+- **Truth.** The reference uses random ties only; the gap we were chasing was case 12, not PIBT.
+- **Lesson.** Change one thing, on many instances, against a fixed metric. Find the cause before the cure.

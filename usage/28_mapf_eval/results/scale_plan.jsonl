@@ -1,0 +1,12 @@
+{"n": 16, "seed": 0, "pp_ok": true, "pp_time": 0.019, "pp_soc": 296, "cp_ok": true, "cp_conf": [0, 0], "cp_makespan": 26, "cp_optimal": true, "cp_soc": 235, "cp_bound": 235, "cp_vars": 58641, "cp_time": 20.63}
+{"n": 16, "seed": 1, "pp_ok": true, "pp_time": 0.028, "pp_soc": 242, "cp_ok": true, "cp_conf": [0, 0], "cp_makespan": 23, "cp_optimal": true, "cp_soc": 224, "cp_bound": 224, "cp_vars": 33696, "cp_time": 11.73}
+{"n": 16, "seed": 2, "pp_ok": true, "pp_time": 0.03, "pp_soc": 223, "cp_ok": true, "cp_conf": [0, 0], "cp_makespan": 28, "cp_optimal": true, "cp_soc": 194, "cp_bound": 194, "cp_vars": 74090, "cp_time": 17.97}
+{"n": 24, "seed": 0, "pp_ok": true, "pp_time": 0.025, "pp_soc": 357, "cp_ok": true, "cp_conf": [0, 0], "cp_makespan": 25, "cp_optimal": true, "cp_soc": 324, "cp_bound": 324, "cp_vars": 73351, "cp_time": 19.76}
+{"n": 24, "seed": 1, "pp_ok": true, "pp_time": 0.031, "pp_soc": 444, "cp_ok": true, "cp_conf": [0, 0], "cp_makespan": 23, "cp_optimal": true, "cp_soc": 380, "cp_bound": 380, "cp_vars": 46664, "cp_time": 14.34}
+{"n": 24, "seed": 2, "pp_ok": true, "pp_time": 0.028, "pp_soc": 360, "cp_ok": true, "cp_conf": [0, 0], "cp_makespan": 25, "cp_optimal": true, "cp_soc": 341, "cp_bound": 341, "cp_vars": 65846, "cp_time": 20.85}
+{"n": 32, "seed": 0, "pp_ok": false, "pp_time": 0.035, "pp_soc": null, "cp_ok": true, "cp_conf": [0, 0], "cp_makespan": 24, "cp_optimal": true, "cp_soc": 516, "cp_bound": 516, "cp_vars": 80925, "cp_time": 38.18}
+{"n": 32, "seed": 1, "pp_ok": false, "pp_time": 0.066, "pp_soc": null, "cp_ok": true, "cp_conf": [0, 0], "cp_makespan": 26, "cp_optimal": false, "cp_soc": 498, "cp_bound": 493, "cp_vars": 108245, "cp_time": 62.42}
+{"n": 32, "seed": 2, "pp_ok": false, "pp_time": 1.385, "pp_soc": null, "cp_ok": true, "cp_conf": [0, 0], "cp_makespan": 28, "cp_optimal": false, "cp_soc": 559, "cp_bound": 550, "cp_vars": 127057, "cp_time": 62.43}
+{"n": 48, "seed": 0, "pp_ok": false, "pp_time": 1.216, "pp_soc": null, "cp_ok": true, "cp_conf": [0, 0], "cp_makespan": 24, "cp_optimal": false, "cp_soc": 908, "cp_bound": 668, "cp_vars": 124939, "cp_time": 62.29}
+{"n": 48, "seed": 1, "pp_ok": false, "pp_time": 0.046, "pp_soc": null, "cp_ok": true, "cp_conf": [0, 0], "cp_makespan": 29, "cp_optimal": false, "cp_soc": 901, "cp_bound": 653, "cp_vars": 246124, "cp_time": 63.28}
+{"n": 48, "seed": 2, "pp_ok": false, "pp_time": 0.777, "pp_soc": null, "cp_ok": true, "cp_conf": [0, 0], "cp_makespan": 27, "cp_optimal": false, "cp_soc": 951, "cp_bound": 798, "cp_vars": 168586, "cp_time": 62.31}

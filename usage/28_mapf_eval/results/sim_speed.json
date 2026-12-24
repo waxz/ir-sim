@@ -1,0 +1,77 @@
+[
+ {
+  "case": "empty, 1 robots",
+  "ms": 0.20770854006210965,
+  "n": 1
+ },
+ {
+  "case": "empty, 10 robots",
+  "ms": 1.4304745466991637,
+  "n": 10
+ },
+ {
+  "case": "empty, 50 robots",
+  "ms": 6.564697493352773,
+  "n": 50
+ },
+ {
+  "case": "empty, 100 robots",
+  "ms": 12.896455306715021,
+  "n": 100
+ },
+ {
+  "case": "empty, 200 robots",
+  "ms": 20.26009669333386,
+  "n": 200
+ },
+ {
+  "case": "20 boxes, 1 robots",
+  "ms": 0.4028398933587596,
+  "n": 1
+ },
+ {
+  "case": "20 boxes, 10 robots",
+  "ms": 1.371190513309557,
+  "n": 10
+ },
+ {
+  "case": "20 boxes, 50 robots",
+  "ms": 5.419047259977864,
+  "n": 50
+ },
+ {
+  "case": "200 boxes, 1 robots",
+  "ms": 2.4785616266308352,
+  "n": 1
+ },
+ {
+  "case": "200 boxes, 10 robots",
+  "ms": 3.6166909800764793,
+  "n": 10
+ },
+ {
+  "case": "perlin grid 30x30 m @0.1, 1 robots",
+  "ms": 0.6317152466120509,
+  "n": 1
+ },
+ {
+  "case": "perlin grid 30x30 m @0.1, 10 robots",
+  "ms": 4.3551128200488165,
+  "n": 10
+ },
+ {
+  "case": "lidar 360 beams, 20 boxes, 1 robots",
+  "ms": 3.10374207329005,
+  "n": 1
+ },
+ {
+  "case": "lidar 360 beams, 20 boxes, 10 robots",
+  "ms": 41.319672706595156,
+  "n": 10
+ },
+ {
+  "case": "lidar 360 beams, perlin grid, 1 robots",
+  "ms": 30.075040579928707,
+  "n": 1
+ }
+]

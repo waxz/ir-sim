@@ -1,0 +1,30 @@
+cmake_minimum_required(VERSION 3.16)
+project(irplan CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+add_library(irplan_core INTERFACE)
+target_include_directories(irplan_core INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+
+enable_testing()
+add_executable(test_irplan tests/test_irplan.cpp)
+target_link_libraries(test_irplan PRIVATE irplan_core)
+target_compile_options(test_irplan PRIVATE -Wall -Wextra)
+add_test(NAME test_irplan COMMAND test_irplan)
+
+add_executable(irplan_mapf src/mapf_main.cpp)
+target_link_libraries(irplan_mapf PRIVATE irplan_core)
+target_compile_options(irplan_mapf PRIVATE -Wall -Wextra -O3)
+
+# Python module (needs pybind11: pass -Dpybind11_DIR=$(python -m pybind11 --cmakedir))
+find_package(Python COMPONENTS Interpreter Development.Module)
+find_package(pybind11 CONFIG)
+if(pybind11_FOUND)
+  pybind11_add_module(irplan src/bindings.cpp)
+  target_link_libraries(irplan PRIVATE irplan_core)
+  target_compile_options(irplan PRIVATE -Wall -Wextra)
+endif()

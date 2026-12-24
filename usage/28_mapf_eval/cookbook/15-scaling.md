@@ -1,0 +1,177 @@
+# 15. Scaling up: PIBT, LaCAM, LNS
+
+*Level: advanced +. Needs: chapters 11–14. Code: [`code/ch15_pibt_lacam.py`](code/ch15_pibt_lacam.py); project:
+[`cpp/include/irplan/mapf.hpp`](../cpp/include/irplan/mapf.hpp), [`mapf_bench_cpp.py`](../mapf_bench_cpp.py).*
+
+## PIBT: one step at a time
+
+**Priority inheritance with backtracking** (Okumura, Machida, Défago and Tamura, AIJ 2022) plans only the *next*
+configuration. Agents have priorities. The highest-priority agent picks its best neighbouring vertex, the one closest
+to its goal. If an agent sits there, that agent **inherits** the priority and must move away first, recursively. If
+it cannot, the caller tries its next vertex (backtracking).
+
+```
+PIBT(i):                                  # Q_from: now, Q_to: next (partly filled)
+  C = neighbours(Q_from[i]) + [Q_from[i]], sorted by d_i, random tie-break
+  for v in C:
+     if v is taken in Q_to, or moving to v swaps with an agent whose Q_to is Q_from[i]: skip
+     Q_to[i] = v
+     k = agent at v now
+     if k exists, k != i, Q_to[k] undecided and not PIBT(k): continue   # k could not make room
+     return success
+  Q_to[i] = Q_from[i]; return failure
+```
+
+Priorities grow by 1 each step an agent is away from its goal and reset when it arrives, so every agent eventually
+becomes the most urgent. On graphs where every pair of adjacent vertices lies on a simple cycle, PIBT guarantees
+that every agent *reaches* its goal at some step. It does not guarantee that all agents are at their goals at the same
+time, so it is **not complete** for MAPF: it livelocks in dense areas. Each step costs about $O(n\Delta)$, so thousands of agents per millisecond.
+
+## LaCAM: search over configurations, lazily
+
+**LaCAM** (Okumura, AAAI 2023) makes PIBT complete. It runs a depth-first search over *configurations* (the tuple of
+all agents' vertices), using PIBT to generate a successor instead of enumerating the $5^n$ possible ones.
+
+- Each high-level node (a configuration) owns a **constraint tree**, explored breadth-first. Its nodes fix
+  "agent $i$ moves to $v$" for the agents in priority order, one more per level, and are generated only when needed.
+- To expand a configuration, take its next constraint node, fix those agents, and let PIBT place the rest. If the
+  result is new, push it. If it was seen, push the old node again.
+- A configuration is exhausted when its constraint tree is empty. With $n$ levels of up to 5 choices it eventually
+  tries *every* successor.
+
+So LaCAM is **complete** on finite graphs: it finds a solution or proves there is none (chapter 19). In practice
+PIBT's first guess is usually good, and the tree is barely touched.
+
+**LaCAM*** (Okumura, IJCAI 2023) adds two things for quality. Edges between configurations cost the number of
+agents not resting at their goals. On revisiting a known configuration, a Dijkstra-style **rewiring** updates costs
+and parents through the explored graph. After the first solution, the search continues, pruning nodes whose
+$f=g+h$ cannot beat it. It is eventually optimal (for that edge cost, which is SoL).
+
+**lacam3** ("Engineering LaCAM*", AAMAS 2024) adds a PIBT **swap** operation, Monte-Carlo configuration generation
+(several PIBT runs, keep the best), space-utilisation optimisation (SUO) and iterative refinement by LNS with SIPP, in
+parallel threads.
+
+## Our implementation, measured against the reference
+
+[`mapf.hpp`](../cpp/include/irplan/mapf.hpp) implements PIBT and LaCAM from the papers, with the rewiring and an
+optional anytime mode. Every plan goes through an independent checker (vertex, swap, moves, ends). Against the lacam3
+binary on the MovingAI benchmark, both metrics, the same lower bound ([`mapf_bench_cpp.py`](../mapf_bench_cpp.py)).
+
+**random-32-32-20, 25 instances per size, 10 s, medians of the ratio to the lower bound; first = time to the first
+solution.**
+
+| agents | solver | solved | SoL/LB | SoC/LB | first, median (max) s |
+|---|---|---|---|---|---|
+| 50 | ours, LaCAM | 25/25 | 1.149 | 1.257 | 0.000 (0.00) |
+| 50 | lacam3 `--no-all` (vanilla LaCAM) | 25/25 | 1.139 | 1.243 | 0.001 (0.00) |
+| 200 | ours, LaCAM | 25/25 | 1.651 | 1.905 | 0.002 (0.04) |
+| 200 | lacam3 vanilla | 25/25 | 1.670 | 1.909 | 0.005 (0.36) |
+| 409 | ours, LaCAM | 24/25 | 3.017 | 3.799 | 0.375 (9.20) |
+| 409 | lacam3 vanilla | 24/25 | 3.007 | 3.788 | 0.149 (6.51) |
+| 409 | ours, anytime (LaCAM*), 10 instances | 10/10 | 3.049 | 3.857 | 0.865 (4.60) |
+| 409 | reference LaCAM* settings, 10 instances | 10/10 | 2.810 | 3.367 | 0.015 (0.02) |
+| 409 | lacam3, full, 10 instances | 10/10 | 2.002 | 2.317 | 0.303 (0.71) |
+
+**32 maps at the maximum agent count (up to 1,000), instance 1, 30 s:**
+
+| solver | solved | SoL/LB median | first solution median (max) |
+|---|---|---|---|
+| ours, LaCAM | 26/32 | 1.570 | 0.10 s (1.86) |
+| lacam3 vanilla | 26/32 | 1.579 | 0.25 s (3.10) |
+| ours, LaCAM* | 26/32 | 1.570 | 0.10 s (1.83) |
+| reference LaCAM* settings | 32/32 | 1.656 | 0.33 s (3.86) |
+| lacam3, full | 32/32 | 1.266 | 3.1 s (19.4) |
+
+What this says:
+1. **Our LaCAM is vanilla LaCAM.** Same success, same quality on both metrics, same 6 unsolved maps (den312d, two
+   32 × 32 mazes, maze-128-128-2, both warehouse `-2-1` maps), comparable times. Every plan of ours passed the
+   independent checker (e.g. 24/24 at 409 agents, 26/26 on the 32 maps).
+2. **Our anytime mode does almost nothing in 10–30 s.** The reference LaCAM* settings solved all 32 maps and found a
+   first solution at 409 agents in 15 ms, against our 0.87 s. Those settings differ from vanilla mainly by PIBT's
+   **swap** operation. That was the hypothesis for the next experiment, below.
+3. **lacam3's engineering is worth a lot**: SoL/LB 2.00 against 2.81 at 409 agents, and near-optimal (1.00–1.02) on
+   city and game maps.
+
+Caveats: one seed; the 32-map rows for the reference LaCAM* settings and lacam3 are reused 30 s runs with seed 1;
+part of these runs overlapped other single-threaded jobs on the 12-thread machine.
+
+## The swap operation, measured
+
+PIBT moves an agent towards its goal and pushes whoever is in the way. In a corridor two agents heading in opposite
+directions push each other back and forth. The **swap** operation (LaCAM*, IJCAI 2023) detects this. Agent $i$'s best
+vertex is held by $j$; following the corridor from there, they find no vertex of degree $\ge 3$ to pass at
+(*swap required*). Pulling $j$ back along the corridor reaches a vertex where they can (*swap possible*). Then $i$
+**reverses** its preferences, moves away from its goal, and pulls $j$ into its own vertex. A second case, **clear**,
+does the same for a neighbour behind $i$. We implemented it exactly as in lacam3's `pibt.cpp`, as an option, and
+changed nothing else. Benchmark alone on the machine.
+
+**random-32-32-20, 25 instances per size, 10 s:**
+
+| agents | solver | solved | SoL/LB | SoC/LB | first, median (max) s |
+|---|---|---|---|---|---|
+| 100 | ours, LaCAM | 25/25 | 1.303 | 1.447 | 0.001 (0.01) |
+| 100 | ours, LaCAM + swap | 25/25 | 1.271 | 1.437 | 0.001 (0.00) |
+| 300 | ours, LaCAM | 25/25 | 2.177 | 2.601 | 0.064 (1.81) |
+| 300 | ours, LaCAM + swap | 25/25 | 2.164 | 2.537 | 0.005 (0.01) |
+| 409 | ours, LaCAM | 24/25 | 3.017 | 3.799 | 0.375 (9.20) |
+| 409 | ours, LaCAM + swap | **25/25** | **2.868** | **3.467** | **0.009 (0.01)** |
+| 409 | reference LaCAM* settings (10 instances) | 10/10 | 2.810 | 3.367 | 0.015 (0.02) |
+
+**32 maps, maximum agents, 30 s:**
+
+| solver | solved | first solution, median (max) | valid |
+|---|---|---|---|
+| ours, LaCAM | 26/32 | 0.10 s (1.86) | 26 |
+| ours, LaCAM + swap | **32/32** | 0.10 s (**0.77**) | 32 |
+| ours, LaCAM* + swap | 32/32 | 0.10 s (0.76) | 32 |
+| reference LaCAM* settings | 32/32 | 0.33 s (3.86) | – |
+| lacam3, full | 32/32 | 3.1 s (19.4) | – |
+
+The six maps that vanilla LaCAM could not solve in 30 s (den312d, maze-32-32-2, maze-32-32-4, maze-128-128-2, both
+warehouse `-2-1` maps) are solved with swap in under a second. Per map, the quality is close to the reference LaCAM*
+settings (e.g. warehouse-10-20-10-2-1: 2.494 vs 2.507; random-32-32-20: 2.753 vs 2.760; maze-32-32-4: 6.481 vs
+5.179, the one clear loss).
+
+**Conclusion.** The swap operation is the difference between vanilla LaCAM and the reference LaCAM* settings on this
+benchmark, both in completeness within the time limit and in speed at high density. The hypothesis from the first
+comparison is confirmed by acting on it.
+
+**What is still open.**
+- **Our anytime mode adds almost nothing within 30 s.** On the 32 maps LaCAM* + swap equals LaCAM + swap on all but
+  three maps. The reference LaCAM* settings behave the same way. Anytime improvement on large instances needs
+  something other than continued search: the rest of lacam3's engineering (Monte-Carlo configuration generation,
+  SUO, LNS refinement), which brings SoL/LB from about 2.8 to 2.0 at 409 agents.
+- **Narrow-aisle warehouses.** On the warehouse of our ir-sim study (193 free cells), LaCAM + swap plans cost
+  1.2–1.9× CP-SAT's sum of costs (at 32 robots: 763–975 against 498–559). At 32–48 robots swap cuts vanilla LaCAM's
+  excess over CP-SAT by 26–63 %. At 24 robots it was worse on one instance of three (575 against 510). It solved one
+  48-robot instance in 1 ms that vanilla LaCAM could not solve in 10 s. Quality, not success, is the issue there.
+
+## The demo: PIBT gets stuck, LaCAM does not
+
+[`code/ch15_pibt_lacam.py`](code/ch15_pibt_lacam.py), random-32-32-20 scenario 1, 5 s:
+
+| agents | PIBT alone | LaCAM |
+|---|---|---|
+| 50, 100 | solved | solved |
+| 200, 300, 409 | stuck until the time limit | solved, 0.002 s to 2 s |
+
+## Large neighbourhood search
+
+**MAPF-LNS** (Li et al. 2021) starts from any solution. Repeatedly it picks a subset of agents (around one agent's
+path, at an intersection, or at random), deletes their paths and replans them by prioritized planning against the
+others, keeping the result if it is better. **MAPF-LNS2** (Li et al. 2022) starts from a plan *with* collisions and
+repairs it the same way, minimising the number of collisions. It is very strong for finding solutions on dense maps.
+lacam3 uses LNS-style refinement for quality, which is part of point 3 above.
+
+## Exercises
+1. Show that PIBT never produces a vertex or swap conflict when it succeeds.
+2. Construct an instance where PIBT livelocks: two agents that push each other back and forth forever.
+3. Why does LaCAM need the constraint tree to be breadth-first in the agent order? What breaks with depth-first?
+
+## Mirror
+| | |
+|---|---|
+| project code | [`mapf.hpp`](../cpp/include/irplan/mapf.hpp) (PIBT, LaCAM, rewiring, anytime), `irplan_mapf` CLI, `irplan.solve_mapf` |
+| experiment | [`mapf_bench_cpp.py`](../mapf_bench_cpp.py) (`results/mapf_cpp.jsonl`); [`code/ch15_pibt_lacam.py`](code/ch15_pibt_lacam.py); ir-sim runs in [`mapf_eval.py`](../mapf_eval.py) (8 and 32 robots, 0 contacts) |
+| what it taught us | vanilla LaCAM reproduced; the metric mix-up (chapter 21, case 12); the swap operation is the gap to LaCAM*, confirmed (32/32 maps, 9 ms at 409 agents) |
+| open | Monte-Carlo configuration generation and LNS refinement, each measured alone; quality on narrow-aisle warehouses |
