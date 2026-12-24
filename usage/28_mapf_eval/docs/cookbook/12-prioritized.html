@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>12. Prioritized planning</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>12. Prioritized planning</h1>
+<p><em>Level: intermediate +. Needs: chapters 4, 11. Code: <a href="code/ch12_pp.py"><code>code/ch12_pp.py</code></a>; project:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_core.py"><code>mapf_core.py</code></a>.</em></p>
+<h2>The idea</h2>
+<p>Order the agents. Plan agent 1 alone. Plan agent 2 avoiding agent 1's path, as a moving obstacle. Plan agent 3
+avoiding both, and so on (Erdmann and Lozano-Pérez 1987; Silver's cooperative A* 2005). Each step is a single-agent
+search in <strong>space-time</strong>.</p>
+<h2>Space-time A*</h2>
+<p>States are $(v,t)$. Moves go from $(v,t)$ to $(u,t+1)$ for $u$ a neighbour of $v$ or $v$ itself. A <strong>reservation
+table</strong> holds:
+- vertex reservations $(v,t)$ of higher-priority agents;
+- edge reservations $(u\to v,t)$, so that the reverse move $v\to u$ at the same step (a swap) is forbidden;
+- for an agent that has finished, its goal $g$ from its arrival time onwards.</p>
+<p>The heuristic is the single-agent distance $d_i(v)$ from a BFS on the static map: admissible, because reservations
+only add constraints. Two details decide whether the result is correct:
+1. An agent may <strong>stop at its goal</strong> only after the last reservation of that cell, or a later agent will be run over
+   by an earlier one.
+2. <strong>Unplanned agents' starts</strong> are occupied at $t=0$; reserve them or the first move collides.</p>
+<p><strong>SIPP</strong> (Phillips and Likhachev 2011) replaces discrete times by <em>safe intervals</em> per cell. It is exact for the
+same problem, and far faster when time is long or continuous.</p>
+<h2>What it promises: nothing</h2>
+<p>Prioritized planning is neither complete nor optimal. If agent 1's shortest path runs through agent 2's goal and
+agent 2 has to arrive first, agent 1 is planned first and agent 2 can never finish. From the demo, 60 solvable
+random 4 × 4 instances with 3 agents and 20 % obstacles:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>solved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PP, index order</td>
+<td>52 / 60</td>
+</tr>
+<tr>
+<td>PP, best of all 6 orders</td>
+<td>57 / 60</td>
+</tr>
+<tr>
+<td>sum of costs / optimum, when solved</td>
+<td>median 1.000, max 1.364</td>
+</tr>
+</tbody>
+</table>
+<p>On larger maps the failure rate grows with density. In our warehouse (193 free cells) PP solved every instance
+with 8–24 robots, and none with 32 or 48 (<a href="https://github.com/waxz/path-planner-dev/blob/main/README.md">README.md</a>). On random-32-32-20 our Python PP failed from
+50 agents on, taking about 30 s to give up (<a href="../reports/reproduction.html">reproduction.md</a>).</p>
+<h2>Making it better</h2>
+<table>
+<thead>
+<tr>
+<th>fix</th>
+<th>idea</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>random restarts</td>
+<td>try other orders; cheap, recovers part of the failures</td>
+</tr>
+<tr>
+<td>priority-based search, PBS (Ma et al. 2019)</td>
+<td>search over <em>partial</em> priority orders, adding a priority only when two agents conflict; much more often successful</td>
+</tr>
+<tr>
+<td>windowed (WHCA*, Silver 2005)</td>
+<td>reserve only a time window; replan as you go</td>
+</tr>
+<tr>
+<td>goal-aware orders</td>
+<td>plan agents whose goals lie on others' shortest paths last</td>
+</tr>
+<tr>
+<td>PP as a building block</td>
+<td>LNS (chapter 15) repairs a few agents at a time by PP</td>
+</tr>
+</tbody>
+</table>
+<h2>Exercises</h2>
+<ol>
+<li>Build a 2-agent instance that PP solves in one order and not in the other.</li>
+<li>Prove that space-time A* with the static-distance heuristic is optimal <em>for the single agent given the
+   reservations</em>.</li>
+<li>Our PP reserves a finished agent's goal for a fixed horizon. What breaks if a later agent's path is longer than
+   that horizon?</li>
+</ol>
+<h2>Mirror</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>project code</td>
+<td><code>plan_prioritized</code>, <code>space_time_astar</code> in <a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_core.py"><code>mapf_core.py</code></a>; <code>pp</code> in <a href="code/mapf_small.py"><code>code/mapf_small.py</code></a></td>
+</tr>
+<tr>
+<td>experiment</td>
+<td><a href="code/ch12_pp.py"><code>code/ch12_pp.py</code></a>; <a href="https://github.com/waxz/path-planner-dev/blob/main/scale_plan.py"><code>scale_plan.py</code></a> (warehouse); <a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_vs_lacam3.py"><code>mapf_vs_lacam3.py</code></a></td>
+</tr>
+<tr>
+<td>what it taught us</td>
+<td>PP's failure point is sharp (24 → 32 robots in the warehouse); time to fail is long</td>
+</tr>
+<tr>
+<td>open</td>
+<td>SIPP and PBS in the C++ core</td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/12-prioritized.md">docs/cookbook/12-prioritized.md</a></footer>
+</body></html>

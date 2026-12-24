@@ -1,0 +1,24 @@
+{"map": "Berlin_1_256", "solver": "ours", "seed": 1, "solved": 1, "valid": "ok", "sol_lb": 1.0101}
+{"map": "Berlin_1_256", "solver": "lacam3", "seed": 1, "solved": 1, "sol_lb": 1.0051}
+{"map": "Berlin_1_256", "solver": "ours", "seed": 2, "solved": 1, "valid": "ok", "sol_lb": 1.0106}
+{"map": "Berlin_1_256", "solver": "lacam3", "seed": 2, "solved": 1, "sol_lb": 1.0051}
+{"map": "Berlin_1_256", "solver": "ours", "seed": 3, "solved": 1, "valid": "ok", "sol_lb": 1.0107}
+{"map": "Berlin_1_256", "solver": "lacam3", "seed": 3, "solved": 1, "sol_lb": 1.0048}
+{"map": "random-32-32-20", "solver": "ours", "seed": 1, "solved": 1, "valid": "ok", "sol_lb": 2.3246}
+{"map": "random-32-32-20", "solver": "lacam3", "seed": 1, "solved": 1, "sol_lb": 1.9711}
+{"map": "random-32-32-20", "solver": "ours", "seed": 2, "solved": 1, "valid": "ok", "sol_lb": 2.3642}
+{"map": "random-32-32-20", "solver": "lacam3", "seed": 2, "solved": 1, "sol_lb": 1.9525}
+{"map": "random-32-32-20", "solver": "ours", "seed": 3, "solved": 1, "valid": "ok", "sol_lb": 2.2777}
+{"map": "random-32-32-20", "solver": "lacam3", "seed": 3, "solved": 1, "sol_lb": 1.9998}
+{"map": "maze-32-32-4", "solver": "ours", "seed": 1, "solved": 1, "valid": "ok", "sol_lb": 5.4439}
+{"map": "maze-32-32-4", "solver": "lacam3", "seed": 1, "solved": 1, "sol_lb": 5.441}
+{"map": "maze-32-32-4", "solver": "ours", "seed": 2, "solved": 1, "valid": "ok", "sol_lb": 4.7781}
+{"map": "maze-32-32-4", "solver": "lacam3", "seed": 2, "solved": 1, "sol_lb": 4.9471}
+{"map": "maze-32-32-4", "solver": "ours", "seed": 3, "solved": 1, "valid": "ok", "sol_lb": 4.8881}
+{"map": "maze-32-32-4", "solver": "lacam3", "seed": 3, "solved": 1, "sol_lb": 3.4352}
+{"map": "warehouse-10-20-10-2-1", "solver": "ours", "seed": 1, "solved": 1, "valid": "ok", "sol_lb": 2.1712}
+{"map": "warehouse-10-20-10-2-1", "solver": "lacam3", "seed": 1, "solved": 1, "sol_lb": 1.3519}
+{"map": "warehouse-10-20-10-2-1", "solver": "ours", "seed": 2, "solved": 1, "valid": "ok", "sol_lb": 1.7938}
+{"map": "warehouse-10-20-10-2-1", "solver": "lacam3", "seed": 2, "solved": 1, "sol_lb": 1.3111}
+{"map": "warehouse-10-20-10-2-1", "solver": "ours", "seed": 3, "solved": 1, "valid": "ok", "sol_lb": 1.9515}
+{"map": "warehouse-10-20-10-2-1", "solver": "lacam3", "seed": 3, "solved": 1, "sol_lb": 1.3689}

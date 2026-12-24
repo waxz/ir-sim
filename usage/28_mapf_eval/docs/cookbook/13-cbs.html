@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>13. Optimal search: CBS and its family</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>13. Optimal search: CBS and its family</h1>
+<p><em>Level: advanced. Needs: chapters 4, 11, 12. Code: <a href="code/ch13_cbs.py"><code>code/ch13_cbs.py</code></a>, <code>cbs</code> in
+<a href="code/mapf_small.py"><code>code/mapf_small.py</code></a>.</em></p>
+<h2>Conflict-based search</h2>
+<p>CBS (Sharon, Stern, Felner and Sturtevant 2015) searches two levels.</p>
+<p><strong>High level:</strong> a tree of constraint sets. Each node holds constraints of the form "agent $i$ may not be at $v$ at
+time $t$" (vertex) or "may not move $u\to v$ at $t$" (edge), one path per agent that obeys its constraints, and the
+node's cost, the SoC of those paths.</p>
+<p><strong>Low level:</strong> space-time A* for one agent under its constraints.</p>
+<pre><code>root: each agent's shortest path; no constraints
+loop: take the cheapest node N
+      find the first conflict between two agents i, j in N's paths
+      none? -&gt; N's paths are an optimal solution
+      vertex conflict (v, t): two children, &quot;i not at (v,t)&quot; and &quot;j not at (v,t)&quot;
+      edge conflict (u-&gt;v / v-&gt;u, t): &quot;i not u-&gt;v at t&quot; and &quot;j not v-&gt;u at t&quot;
+      in each child, replan only the constrained agent
+</code></pre>
+<p><strong>Why it is optimal.</strong> Every solution satisfies at least one child's constraints at each split. Whichever agent
+"wins" the conflicted vertex, the other one obeys its child's constraint. So no solution is lost. A node's cost is
+the sum of individual optima under <em>fewer</em> constraints than any solution below it needs, so it is a lower bound.
+Best-first order then returns an optimal solution. <strong>Complete</strong> on solvable instances; on unsolvable ones plain CBS
+may not terminate.</p>
+<p>The demo checks this against the exact joint search: 40 random 5 × 5 instances with 3 agents, CBS equal to the
+joint optimum on 40/40. It took 0.49 s against 7.54 s, with a median of 2 high-level nodes (max 1,603). The heavy
+tail is typical. Most instances are easy, and a few hide <strong>cardinal</strong> conflicts that blow up the tree.</p>
+<h2>Making CBS fast (ICBS and successors)</h2>
+<table>
+<thead>
+<tr>
+<th>technique</th>
+<th>idea</th>
+<th>reference</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>prioritising conflicts</td>
+<td>split first on <strong>cardinal</strong> conflicts (both children cost more), then semi-cardinal</td>
+<td>Boyarski et al. 2015</td>
+</tr>
+<tr>
+<td>bypassing</td>
+<td>if a child finds a path of the same cost without the conflict, adopt it instead of branching</td>
+<td>Boyarski et al. 2015</td>
+</tr>
+<tr>
+<td>admissible high-level heuristics</td>
+<td>lower bounds from the conflict graph (CG), dependency graph (DG), weighted DG (WDG): minimum vertex cover</td>
+<td>Felner et al. 2018; Li et al. 2019</td>
+</tr>
+<tr>
+<td>symmetry reasoning</td>
+<td>rectangle, corridor and target symmetries: one split instead of exponentially many</td>
+<td>Li et al. 2019, 2020, 2021</td>
+</tr>
+<tr>
+<td>disjoint splitting</td>
+<td>"i must be at (v,t)" vs "i must not": children's solution sets do not overlap</td>
+<td>Li et al. 2019</td>
+</tr>
+</tbody>
+</table>
+<p>CBSH2-RTC, which combines these, solves many instances with more than a hundred agents optimally on open maps.
+On dense maps it still runs out of time with a few dozen.</p>
+<h2>Bounded-suboptimal: focal search</h2>
+<p><strong>ECBS</strong> (Barer et al. 2014) uses <strong>focal search</strong> at both levels. Keep the open list ordered by a lower bound
+$f$. From the nodes with $f\le w\cdot f_{\min}$ (the <em>focal</em> list), expand the one with the fewest conflicts. The
+solution costs at most $w$ times the optimum, and conflicts are resolved greedily. <strong>EECBS</strong> (Li, Ruml and Koenig 2021)
+uses explicit estimation search with online-learned cost-to-go, and is the strongest bounded-suboptimal CBS. With
+$w=1.02$ it handles hundreds of agents on most benchmark maps.</p>
+<h2>Other optimal solvers</h2>
+<table>
+<thead>
+<tr>
+<th>solver</th>
+<th>space it searches</th>
+<th>strength</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ICTS (Sharon et al. 2013)</td>
+<td>increasing cost tree: per-agent cost vectors, check with MDDs</td>
+<td>many agents, few conflicts</td>
+</tr>
+<tr>
+<td>M* (Wagner and Choset 2011)</td>
+<td>joint space, coupling only colliding agents</td>
+<td>small dense groups</td>
+</tr>
+<tr>
+<td>SAT/ILP/CP (chapter 14)</td>
+<td>time-expanded graph</td>
+<td>very dense small instances</td>
+</tr>
+<tr>
+<td>BCP (Lam et al. 2019)</td>
+<td>branch-and-cut-and-price</td>
+<td>strong lower bounds</td>
+</tr>
+</tbody>
+</table>
+<h2>Exercises</h2>
+<ol>
+<li>Show that a node's cost in CBS is a lower bound for every solution in its subtree.</li>
+<li>Construct a rectangle conflict: two agents crossing in an open area whose CBS tree grows exponentially in the
+   rectangle's size.</li>
+<li>Why does ECBS need focal search at the low level as well as the high level?</li>
+</ol>
+<h2>Mirror</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>project code</td>
+<td><code>cbs</code>, <code>st_astar</code>, <code>first_conflict</code> in <a href="code/mapf_small.py"><code>code/mapf_small.py</code></a> (teaching version)</td>
+</tr>
+<tr>
+<td>experiment</td>
+<td><a href="code/ch13_cbs.py"><code>code/ch13_cbs.py</code></a></td>
+</tr>
+<tr>
+<td>what it taught us</td>
+<td>the heavy tail (median 2 nodes, max 1,603) on 25-cell maps</td>
+</tr>
+<tr>
+<td>open</td>
+<td>no production CBS in the project; the decision for scale was LaCAM (chapter 15)</td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/13-cbs.md">docs/cookbook/13-cbs.md</a></footer>
+</body></html>

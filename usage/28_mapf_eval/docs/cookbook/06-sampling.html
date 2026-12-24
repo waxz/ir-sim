@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>6. Sampling-based planning</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>6. Sampling-based planning</h1>
+<p><em>Level: intermediate +. Needs: chapters 2–4, a little probability. Code: <a href="code/ch06_sampling.py"><code>code/ch06_sampling.py</code></a>.</em></p>
+<h2>Why sample</h2>
+<p>A grid over $\mathcal C$ has $k^d$ cells for $k$ cells per axis and dimension $d$. That is fine for $d=2$, hard for
+$d=3$, and hopeless for a 7-joint arm. Sampling planners never build $\mathcal C_{\text{free}}$ explicitly. They only ask a
+collision checker two questions: is $q$ free, and is the segment $q_1q_2$ free.</p>
+<h2>PRM: build a roadmap, then search it</h2>
+<p>The <strong>probabilistic roadmap</strong> (Kavraki et al. 1996):
+1. sample $n$ free configurations;
+2. connect each to its neighbours within radius $r$, or its $k$ nearest, if the segment is free;
+3. add start and goal, and run Dijkstra or A*.</p>
+<p>The roadmap is reused for many queries. ir-sim's PRM rebuilt it for every query, which made it 7–31 s per query in
+our benchmark (<a href="../reports/single_robot.html">single_robot.md</a>). It also failed 8 of 30 cave queries: 500 samples were too
+few for a 50 × 50 m map with narrow passages.</p>
+<h2>RRT: grow a tree from the start</h2>
+<p><strong>RRT</strong> (LaValle 1998), each iteration:
+1. sample $x_{\text{rand}}$ (with a small probability, the goal);
+2. find the nearest tree vertex $x_{\text{near}}$;
+3. steer from $x_{\text{near}}$ towards $x_{\text{rand}}$ by at most $\eta$, giving $x_{\text{new}}$;
+4. if the segment is free, add $x_{\text{new}}$ with parent $x_{\text{near}}$.</p>
+<p>The tree is pulled towards the large unexplored regions, its <strong>Voronoi bias</strong>: the vertex whose Voronoi cell is
+largest is the most likely to be extended. RRT is probabilistically complete. It is <strong>not</strong> asymptotically optimal:
+the first path found is what it keeps, and with probability one it does not converge to the optimum
+(Karaman and Frazzoli 2011).</p>
+<h2>RRT*: rewire to converge</h2>
+<p>RRT* adds two steps. <strong>Choose parent:</strong> connect $x_{\text{new}}$ to the neighbour within radius $r_n$ that gives the
+lowest cost from the root. <strong>Rewire:</strong> for every neighbour, if going through $x_{\text{new}}$ is cheaper, change its
+parent. With</p>
+<p>$$r_n=\min\Big\{\gamma\Big(\frac{\log n}{n}\Big)^{1/d},\ \eta\Big\},\qquad
+\gamma&gt;\gamma^*=2\Big(1+\frac1d\Big)^{1/d}\Big(\frac{\mu(\mathcal C_{\text{free}})}{\zeta_d}\Big)^{1/d},$$</p>
+<p>where $\mu$ is the free volume and $\zeta_d$ the volume of the unit ball, RRT* is asymptotically optimal
+(Karaman and Frazzoli 2011). The radius shrinks just slowly enough that the expected number of neighbours grows like
+$\log n$.</p>
+<p>From the demo: five disc obstacles, start and goal at opposite corners of a 10 × 10 world, 8 seeds, median cost.
+The straight line is 12.73 and goes through an obstacle.</p>
+<table>
+<thead>
+<tr>
+<th>samples</th>
+<th>RRT</th>
+<th>RRT*</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>300</td>
+<td>16.99</td>
+<td>15.18</td>
+</tr>
+<tr>
+<td>1000</td>
+<td>16.99</td>
+<td>13.69</td>
+</tr>
+<tr>
+<td>2000</td>
+<td>16.99</td>
+<td>13.52</td>
+</tr>
+</tbody>
+</table>
+<p>RRT stops improving when it first reaches the goal. RRT* keeps lowering the cost. The demo checks that this cost
+never increases over iterations.</p>
+<h2>Informed sampling, and better orderings</h2>
+<p>Once a path of cost $c$ exists, only configurations with $\|q-q_s\|+\|q-q_g\|\le c$ can improve it. That set is an
+ellipse with foci $q_s,q_g$. <strong>Informed RRT</strong>* (Gammell et al. 2014) samples only inside it; the ellipse shrinks as
+$c$ falls. In our ir-sim benchmark it gave the shortest safe paths of the shipped planners: 1–14 % over the best,
+at 2–4 s per query. <strong>BIT</strong>* (Gammell et al. 2015) and <strong>FMT</strong>* (Janson et al. 2015) process samples in order of
+cost, like A* on an implicit random graph. They usually converge faster than RRT* for the same number of samples.</p>
+<h2>Narrow passages</h2>
+<p>Uniform samples rarely fall into a narrow corridor. The chance falls with the corridor's volume, so it shrinks
+fastest in high dimensions. Remedies: Gaussian or bridge sampling (sample pairs, keep the midpoint when both ends are
+in collision), retraction to the medial axis, or a grid where the dimension allows it. In 2-D, a grid with a
+distance transform is simply better (chapter 5): 4.5 ms against 0.1–0.5 s, and shorter paths.</p>
+<h2>When to use what</h2>
+<table>
+<thead>
+<tr>
+<th>situation</th>
+<th>use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2-D, 3-D, grid map available</td>
+<td>grid A* with inflation (chapter 5)</td>
+</tr>
+<tr>
+<td>many queries on a fixed map, $d\ge3$</td>
+<td>PRM (build once)</td>
+</tr>
+<tr>
+<td>one query, $d\ge3$, need a path fast</td>
+<td>RRT-Connect (two trees)</td>
+</tr>
+<tr>
+<td>need near-optimal in $d\ge3$</td>
+<td>Informed RRT*, BIT*</td>
+</tr>
+<tr>
+<td>differential constraints</td>
+<td>kinodynamic RRT, lattices (chapter 7)</td>
+</tr>
+</tbody>
+</table>
+<h2>Exercises</h2>
+<ol>
+<li>Compute $\gamma^*$ for the demo's world ($d=2$, free area at most 100). The code uses $1.1\times$ a value of the
+   same form. Is it above $\gamma^*$?</li>
+<li>Why does RRT's Voronoi bias help exploration and hurt optimality?</li>
+<li>Implement RRT-Connect in the demo and compare the number of samples to the first solution.</li>
+</ol>
+<h2>Mirror</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>project code</td>
+<td>none of ours; ir-sim's <code>lib/path_planners/rrt*.py</code>, <code>probabilistic_road_map.py</code> are the baseline</td>
+</tr>
+<tr>
+<td>experiment</td>
+<td><a href="code/ch06_sampling.py"><code>code/ch06_sampling.py</code></a>; <a href="../reports/single_robot.html">single_robot.md</a> (RRT* 90/90 safe, 0.1–0.5 s, 18–31 % long; PRM 7–31 s)</td>
+</tr>
+<tr>
+<td>what it taught us</td>
+<td>in 2-D the grid wins on every axis; RRT's square sampling on non-square maps (audit note 3 in <a href="../reports/single_robot.html">single_robot.md</a>)</td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/06-sampling.md">docs/cookbook/06-sampling.md</a></footer>
+</body></html>

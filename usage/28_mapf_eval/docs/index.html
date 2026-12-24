@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Path-planning benchmark: from one robot to a thousand</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="index.html">path-planner-dev</a>
+<a href="index.html">Benchmark report</a>
+<a href="reports/irsim_bench.html">vs ir-sim</a>
+<a href="media/README.html">Gallery</a>
+<a href="cookbook/README.html">Cookbook</a>
+<a href="reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="">
+<h1>Path-planning benchmark: from one robot to a thousand</h1>
+<div class="hero">
+<p class="lead">A C++ planner for one robot and for many, measured against published optima, the reference MAPF solver
+lacam3, CP-SAT, and the planners that ship with the ir-sim robot simulator. Every number here is reproducible from the
+repository; every plan of ours was checked by an independent validator.</p>
+</div>
+<div class="kpis">
+<div class="kpi"><div class="v">5,140 / 5,140</div><div class="l">published MovingAI optimal paths reproduced (one robot)</div></div>
+<div class="kpi"><div class="v">0 contacts</div><div class="l">ours driven in ir-sim, where every shipped ir-sim planner touched obstacles</div></div>
+<div class="kpi"><div class="v">200 / 200</div><div class="l">robots across a 140 m circle in 203 s; ir-sim ORCA: 180 / 200 after 400 s</div></div>
+<div class="kpi"><div class="v">+3.4 %</div><div class="l">median gap to lacam3 on 32 maps (up to 1,000 agents), on 1 core instead of 4.6–7.5</div></div>
+<div class="kpi"><div class="v">0.999 ×</div><div class="l">CP-SAT's cost on a narrow-aisle warehouse, in 10 s on 1 core (CP-SAT: 60 s, 8 workers)</div></div>
+</div>
+
+<h2>1. ir-sim's own scenes, ir-sim's methods against ours</h2>
+<p>The three example scenes that ship with ir-sim, unchanged except for counting contacts instead of stopping robots.
+ir-sim's methods use the settings of its own example scripts. Full tables: <a href="reports/irsim_bench.html">the ir-sim report</a>.</p>
+<table>
+<thead>
+<tr>
+<th>scene</th>
+<th>ir-sim</th>
+<th>ours</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>one robot on a Perlin map (<code>path_planning.yaml</code>)</td>
+<td>6 planners: none keeps the 0.2 m robot radius except PRM; 1–4 contacts each when driven; 1.3–29 s to plan</td>
+<td>keeps 0.36 m clearance, <strong>0 contacts</strong>, 27.8 m (shortest safe), <strong>0.5 s</strong></td>
+</tr>
+<tr>
+<td>10 diff-drive robots swap across a circle (<code>collision_avoidance.yaml</code>)</td>
+<td>RVO: all arrive, last at <strong>11.9 s</strong>, 0 contacts</td>
+<td>LaCAM + LNS on a body-sized grid: all arrive, last at 15.6 s, 0 contacts</td>
+</tr>
+<tr>
+<td>200 robots swap across a 140 m circle (<code>orca_behavior_world.yaml</code>)</td>
+<td>ORCA: <strong>180 / 200</strong> arrived by 400 s; jams in the centre</td>
+<td><strong>200 / 200</strong>, last at <strong>203 s</strong>, 0 contacts, 2 s of planning</td>
+</tr>
+</tbody>
+</table>
+<figure><img src="media/irsim_bench/planning_compare.gif" alt="one robot: ir-sim A*, ir-sim RRT*, ours">
+<figcaption>One robot, rendered by ir-sim: ir-sim A* and RRT* cut corners (contacts); ours keeps its margin.</figcaption></figure>
+
+<figure><img src="media/irsim_bench/orca200_compare.gif" alt="200 robots: ir-sim ORCA vs ours">
+<figcaption>200 robots: ir-sim's ORCA (left) congests in the centre; our plan (right) moves everyone through.</figcaption></figure>
+
+<figure><img src="media/irsim_bench/circle10_compare.gif" alt="10 robots: ir-sim RVO vs ours">
+<figcaption>10 diff-drive robots: RVO (left) is faster on this open scene; ours (right) follows grid cells at 0.8 m/s.</figcaption></figure>
+
+<h2>2. Many robots on the MAPF benchmark</h2>
+<p>32 maps of the MovingAI MAPF benchmark, scenario 1, the maximum agent count of each (up to 1,000), 30 s wall time.
+Quality is the <strong>sum of loss</strong> (lacam3's metric) divided by the lower bound (sum of shortest paths): 1.0 is the bound.</p>
+<table>
+<thead>
+<tr>
+<th>solver</th>
+<th>solved</th>
+<th>sum of loss / LB, median</th>
+<th>CPU cores</th>
+<th>first plan, median</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ours: LaCAM + PIBT swap + LNS refinement (SIPP)</td>
+<td>32 / 32</td>
+<td><strong>1.305</strong></td>
+<td><strong>1</strong></td>
+<td><strong>0.10 s</strong></td>
+</tr>
+<tr>
+<td>reference LaCAM* + refiner (lacam3 binary)</td>
+<td>32 / 32</td>
+<td>1.373</td>
+<td>~2</td>
+<td>0.15 s</td>
+</tr>
+<tr>
+<td>lacam3, full engineering (AAMAS 2024)</td>
+<td>32 / 32</td>
+<td><strong>1.266</strong></td>
+<td>4.6–7.5</td>
+<td>3.1 s</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="quality per map" src="media/plots/quality_per_map.png" /></p>
+<div class="grid2">
+<figure><img src="media/plots/gap_per_map.png" alt="gap per map"><figcaption>Per-map gap to lacam3: better on 5 maps, within 2 % on 10.</figcaption></figure>
+<figure><img src="media/plots/cpu_cost.png" alt="CPU cost"><figcaption>CPU-seconds in a 30 s run: lacam3 buys part of its lead with 5–7× the compute.</figcaption></figure>
+</div>
+
+<p><strong>Is the gap real?</strong> Three seeds per solver on four maps:</p>
+<table>
+<thead>
+<tr>
+<th>map</th>
+<th>ours</th>
+<th>lacam3</th>
+<th>gap of medians</th>
+<th>verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Berlin_1_256 (1,000 agents)</td>
+<td>1.010–1.011</td>
+<td>1.005</td>
+<td>+0.5 %</td>
+<td>real, small</td>
+</tr>
+<tr>
+<td>random-32-32-20 (409)</td>
+<td>2.28–2.36</td>
+<td>1.95–2.00</td>
+<td>+17.9 %</td>
+<td>real</td>
+</tr>
+<tr>
+<td>maze-32-32-4 (395)</td>
+<td>4.78–5.44</td>
+<td>3.44–5.44</td>
+<td>−1.2 %</td>
+<td>seed noise</td>
+</tr>
+<tr>
+<td>warehouse-10-20-10-2-1 (1,000)</td>
+<td>1.79–2.17</td>
+<td>1.31–1.37</td>
+<td>+44 %</td>
+<td>real</td>
+</tr>
+</tbody>
+</table>
+<p><strong>At equal compute</strong> (ours on one thread for as many seconds as lacam3 used CPU-seconds): the gap falls from +0.6 % to
+<strong>+0.2 %</strong> on Berlin and from +18 % to <strong>+7 %</strong> on random-32-32-20. Details: <a href="reports/gap_report.html">gap report</a>.</p>
+<h2>3. One robot</h2>
+<table>
+<thead>
+<tr>
+<th>benchmark</th>
+<th>result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MovingAI grid optima (6 maps, 5,140 queries)</td>
+<td>all reproduced, max error 7e-8, about 1 ms per query on 194 × 194 maps</td>
+</tr>
+<tr>
+<td>ir-sim maps (warehouse, Perlin, cave; 30 queries, each driven in ir-sim)</td>
+<td>best safe path on 30 / 30, median 4.5–30 ms; 0 contacts with a 0.15 m margin</td>
+</tr>
+<tr>
+<td>ir-sim's own A* / JPS on MovingAI</td>
+<td>11 and 18 of 80 solvable queries unsolved: a half-cell offset in their grid check</td>
+</tr>
+</tbody>
+</table>
+<div class="grid2">
+<figure><img src="media/single/cave_paths.png" alt="cave paths"><figcaption>Cave map: every planner's path; the light line is the robot radius from obstacles.</figcaption></figure>
+<figure><img src="media/single/cave_ours.gif" alt="ours driven in ir-sim"><figcaption>Our path, driven in ir-sim: 0 contacts.</figcaption></figure>
+</div>
+
+<h2>4. A narrow-aisle warehouse against CP-SAT</h2>
+<p><img alt="warehouse vs CP-SAT" src="media/plots/warehouse_vs_cpsat.png" /></p>
+<p>LaCAM's first plan costs up to 2.4× CP-SAT's; after LNS refinement (10 s, one core) the median is <strong>0.999×</strong>, and on
+three instances it is <em>below</em> CP-SAT's "proved optimum". There is no contradiction: CP-SAT's model fixes the makespan
+to its minimum and is optimal only among those plans.</p>
+<figure><img src="media/warehouse/warehouse_32_irsim.gif" alt="32 robots in ir-sim">
+<figcaption>32 robots executing the plan in ir-sim (blue: moving, gray: arrived), 0 contacts.</figcaption></figure>
+
+<h2>5. Every map</h2>
+<p>The <a href="media/README.html">gallery</a> has a traffic image and an animated plan for each of the 32 MAPF maps and the warehouse.</p>
+<div class="grid2">
+<figure><img src="media/mapf/Berlin_1_256.gif" alt="Berlin, 1,000 agents"><figcaption>Berlin_1_256, 1,000 agents.</figcaption></figure>
+<figure><img src="media/mapf/maze-32-32-4.gif" alt="maze"><figcaption>maze-32-32-4: the last agents queue through one corridor.</figcaption></figure>
+</div>
+
+<h2>6. How it was measured</h2>
+<ul>
+<li><strong>Machine:</strong> Intel i7-8700K (6 cores), 31 GB, Ubuntu. Wall-time limits; CPU time measured with <code>/usr/bin/time</code>.</li>
+<li><strong>Same instances, same metric, same lower bound</strong> for every solver, computed by the same code. We report both sum of
+  loss (lacam3's metric) and sum of costs, which differ by how waits at the goal are counted.</li>
+<li><strong>Every plan of ours</strong> passes an independent checker (vertex and swap conflicts, valid moves, starts and goals).</li>
+<li><strong>Reproduced first:</strong> MovingAI's optimal lengths, and the lacam3 paper's main result (28.2 % against about 30 %),
+  before comparing anything of ours. See <a href="reports/reproduction.html">reproduction</a>.</li>
+</ul>
+<p><strong>Caveats.</strong> One instance per map and one seed for the 32-map table (seed variance above for four maps). The lacam3
+rows on the 32 maps come from earlier runs. The ir-sim scenes were changed only to count contacts (<code>collision_mode:
+unobstructed</code>) and to stop after one swap (<code>loop: false</code>). Our multi-robot plans in ir-sim use a grid sized for the
+robots' bodies, which is coarser than the free-space methods they are compared with.</p>
+<h2>7. Reproduce</h2>
+<pre><code class="language-sh">git clone https://github.com/waxz/path-planner-dev &amp;&amp; cd path-planner-dev
+pip install ir-sim numpy scipy shapely matplotlib pyyaml ortools pyrvo pybind11 markdown
+cmake -S cpp -B cpp/build -DPython_EXECUTABLE=$(which python) -Dpybind11_DIR=$(python -m pybind11 --cmakedir)
+make -C cpp/build -j &amp;&amp; ./cpp/build/test_irplan
+python irsim_bench.py all          # ir-sim's scenes (section 1)
+python mapf_bench_cpp.py report    # MAPF tables (section 2), after downloading the benchmark: see README
+python make_media.py all           # every figure and animation
+python docs/build_site.py          # this site
+</code></pre>
+<h2>Read more</h2>
+<ul>
+<li><a href="reports/index.html">Reports</a>: the ir-sim comparison, the gap report, reproductions, single-robot study, simulator speed.</li>
+<li><a href="cookbook/README.html">The cookbook</a>: 23 chapters from configuration space to multi-agent path finding, beginner to PhD,
+  with self-checking demos. Chapter 23 is the project's progress and lessons.</li>
+</ul>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/index.md">docs/index.md</a></footer>
+</body></html>

@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Single-robot path planning in ir-sim: baseline benchmark (case file)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>Single-robot path planning in ir-sim: baseline benchmark (case file)</h1>
+<p>Stage 1 of the multi-robot work (<a href="https://github.com/waxz/path-planner-dev/blob/main/README.md">README.md</a>): measure ir-sim's own planners before extending them.</p>
+<h2>Plan (frozen 2026-12-24, before results)</h2>
+<p><strong>Planners, as shipped, settings from <code>usage/20path_planning</code>:</strong> A* and JPS on <code>env.get_map(0.1)</code>; RRT
+(<code>max_iter 5000</code>); RRT* (<code>expand_dis 1.5</code>, <code>max_iter 5000</code>, first solution); Informed RRT* (<code>max_iter 1500</code>,
+runs all iterations); PRM (<code>n_sample 500</code>, <code>n_knn 10</code>, <code>max_edge_len 5</code>).</p>
+<p><strong>Maps (robot is a circle):</strong></p>
+<table>
+<thead>
+<tr>
+<th>map</th>
+<th>source</th>
+<th>size</th>
+<th>obstacles</th>
+<th>robot radius</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>warehouse</td>
+<td><code>mapf_eval.py</code> layout</td>
+<td>22 × 14 m</td>
+<td>shelf rectangles, 1 m aisles (1.2 m free)</td>
+<td>0.3 m</td>
+</tr>
+<tr>
+<td>perlin</td>
+<td><code>usage/20path_planning/path_planning.yaml</code></td>
+<td>30 × 20 m</td>
+<td>Perlin grid, 0.1 m</td>
+<td>0.2 m</td>
+</tr>
+<tr>
+<td>cave</td>
+<td><code>usage/10grid_map</code> <code>cave.png</code></td>
+<td>50 × 50 m</td>
+<td>image grid</td>
+<td>0.5 m</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Queries:</strong> 10 per map, fixed seed 0. Start and goal are drawn where the clearance is at least radius + 0.1 m, at least
+40 % of the map diagonal apart, and connected through cells with that clearance. Sampling planners: 3 seeds per query.</p>
+<p><strong>Metrics per run:</strong> success; planning time; path length; length ratio to the shortest <em>safe</em> path any planner found for
+that query; minimum clearance along the path (sampled every 0.05 m, Euclidean distance transform on a 0.05 m raster
+of the same map); <strong>safe</strong> = minimum clearance ≥ radius − 0.05 m (one raster cell of tolerance); total turning (rad).</p>
+<p><strong>Execution in ir-sim (one seed):</strong> omni robot, carrot follower at 1 m/s, <code>collision_mode: unobstructed</code>; obstacle
+contacts and arrival time; time-out 3 × (path length / 1 m/s) + 10 s.</p>
+<p><strong>Questions this answers:</strong> which shipped planner is usable as the low level for multi-robot planning (safe, fast,
+short), and what must change first. <strong>No thresholds to pass:</strong> this is a baseline, not a test of a new method.</p>
+<h2>Audit notes (from reading the code, before running)</h2>
+<ol>
+<li>A* and JPS check each cell as a square of one cell, <strong>without the robot radius</strong> (<code>check_node</code>). On a 1 m grid this
+   cut shelf corners (4 contacts, <a href="https://github.com/waxz/path-planner-dev/blob/main/README.md">README.md</a> stage 1). Sampling planners use the robot geometry.</li>
+<li>A* is 8-connected; its diagonal moves can pass between two diagonally adjacent occupied cells' corners.</li>
+<li>RRT samples x and y from one square <code>[min(xmin, ymin), max(xmax, ymax)]</code>, so on a non-square map part of the samples
+   fall outside the map and are rejected.</li>
+<li>Every node check builds a shapely geometry: A* took 22 s and PRM 31 s for the single query of <code>path_planning.yaml</code>
+   (300 × 200 grid). Precomputing an occupancy array would remove most of that.</li>
+</ol>
+<h2>Results (2026-12-24, 420 runs, <code>results/single_bench.jsonl</code>)</h2>
+<p><code>python single_bench.py --queries 10 --seeds 3 --workers 6</code>, then <code>--report</code>. Six runs in parallel on the 12-thread
+i7-8700K, so absolute times are about 1.5–2× a quiet machine; the ranking holds. "Executed" is seed 0 only.</p>
+<table>
+<thead>
+<tr>
+<th>map</th>
+<th>planner</th>
+<th>success</th>
+<th>safe</th>
+<th>plan time median (max) s</th>
+<th>length / best safe</th>
+<th>min clearance median m</th>
+<th>turning rad</th>
+<th>executed: arrived, contacts</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>warehouse</td>
+<td>astar</td>
+<td>10/10</td>
+<td>1/10</td>
+<td>6.01 (16.8)</td>
+<td>0.990</td>
+<td>0.07</td>
+<td>11.4</td>
+<td>10/10, 30</td>
+</tr>
+<tr>
+<td>warehouse</td>
+<td>jps</td>
+<td>10/10</td>
+<td>1/10</td>
+<td>3.37 (5.5)</td>
+<td>1.019</td>
+<td>0.07</td>
+<td>2.4</td>
+<td>10/10, 26</td>
+</tr>
+<tr>
+<td>warehouse</td>
+<td>rrt</td>
+<td>30/30</td>
+<td>30/30</td>
+<td>0.15 (0.5)</td>
+<td>1.202</td>
+<td>0.33</td>
+<td>12.6</td>
+<td>10/10, 2</td>
+</tr>
+<tr>
+<td>warehouse</td>
+<td>rrtstar</td>
+<td>30/30</td>
+<td>30/30</td>
+<td>0.11 (0.3)</td>
+<td>1.179</td>
+<td>0.33</td>
+<td>9.5</td>
+<td>10/10, 0</td>
+</tr>
+<tr>
+<td>warehouse</td>
+<td>irrtstar</td>
+<td>30/30</td>
+<td>30/30</td>
+<td>1.84 (4.7)</td>
+<td>1.008</td>
+<td>0.29</td>
+<td>3.5</td>
+<td>10/10, 9</td>
+</tr>
+<tr>
+<td>warehouse</td>
+<td>prm</td>
+<td>30/30</td>
+<td>30/30</td>
+<td>6.58 (6.8)</td>
+<td>1.039</td>
+<td>0.31</td>
+<td>5.1</td>
+<td>10/10, 5</td>
+</tr>
+<tr>
+<td>perlin</td>
+<td>astar</td>
+<td>10/10</td>
+<td>0/10</td>
+<td>10.97 (28.8)</td>
+<td>0.987</td>
+<td>0.07</td>
+<td>21.2</td>
+<td>10/10, 58</td>
+</tr>
+<tr>
+<td>perlin</td>
+<td>jps</td>
+<td>10/10</td>
+<td>0/10</td>
+<td>5.54 (9.7)</td>
+<td>1.099</td>
+<td>0.07</td>
+<td>13.3</td>
+<td>10/10, 68</td>
+</tr>
+<tr>
+<td>perlin</td>
+<td>rrt</td>
+<td>30/30</td>
+<td>30/30</td>
+<td>0.53 (1.7)</td>
+<td>1.233</td>
+<td>0.20</td>
+<td>17.1</td>
+<td>10/10, 1</td>
+</tr>
+<tr>
+<td>perlin</td>
+<td>rrtstar</td>
+<td>30/30</td>
+<td>30/30</td>
+<td>0.46 (2.0)</td>
+<td>1.313</td>
+<td>0.20</td>
+<td>13.2</td>
+<td>10/10, 3</td>
+</tr>
+<tr>
+<td>perlin</td>
+<td>irrtstar</td>
+<td>27/30</td>
+<td>27/27</td>
+<td>3.83 (9.7)</td>
+<td>1.084</td>
+<td>0.20</td>
+<td>8.6</td>
+<td>9/9, 6</td>
+</tr>
+<tr>
+<td>perlin</td>
+<td>prm</td>
+<td>29/30</td>
+<td>29/29</td>
+<td>30.50 (31.1)</td>
+<td>1.045</td>
+<td>0.20</td>
+<td>7.1</td>
+<td>9/9, 4</td>
+</tr>
+<tr>
+<td>cave</td>
+<td>astar</td>
+<td>10/10</td>
+<td>2/10</td>
+<td>15.08 (31.5)</td>
+<td>0.987</td>
+<td>0.12</td>
+<td>16.1</td>
+<td>10/10, 19</td>
+</tr>
+<tr>
+<td>cave</td>
+<td>jps</td>
+<td>10/10</td>
+<td>1/10</td>
+<td>12.94 (30.5)</td>
+<td>1.008</td>
+<td>0.12</td>
+<td>7.9</td>
+<td>10/10, 25</td>
+</tr>
+<tr>
+<td>cave</td>
+<td>rrt</td>
+<td>30/30</td>
+<td>30/30</td>
+<td>0.43 (1.3)</td>
+<td>1.260</td>
+<td>0.53</td>
+<td>35.5</td>
+<td>10/10, 0</td>
+</tr>
+<tr>
+<td>cave</td>
+<td>rrtstar</td>
+<td>30/30</td>
+<td>30/30</td>
+<td>0.37 (0.9)</td>
+<td>1.205</td>
+<td>0.58</td>
+<td>24.0</td>
+<td>10/10, 1</td>
+</tr>
+<tr>
+<td>cave</td>
+<td>irrtstar</td>
+<td>30/30</td>
+<td>30/30</td>
+<td>3.01 (7.0)</td>
+<td>1.136</td>
+<td>0.54</td>
+<td>19.5</td>
+<td>10/10, 2</td>
+</tr>
+<tr>
+<td>cave</td>
+<td>prm</td>
+<td>22/30</td>
+<td>22/22</td>
+<td>11.29 (11.5)</td>
+<td>1.025</td>
+<td>0.58</td>
+<td>6.5</td>
+<td>2/2, 0</td>
+</tr>
+</tbody>
+</table>
+<p>Figure: <code>results/single_paths_q0.png</code> (query 0 of each map, all planners, with the robot-radius line).</p>
+<h3>What the numbers say</h3>
+<ol>
+<li><strong>A* and JPS are unsafe as shipped:</strong> 5 of 60 paths keep the robot radius; 226 contacts in 60 executions. Their
+   "length / best safe" below 1 is not a better path: they cut through gaps the robot does not fit (figure, cave).
+   Cause confirmed by the audit: cells are checked without the robot radius.</li>
+<li><strong>A* and JPS are slow:</strong> 3–15 s median, up to 31 s, on 140 × 220 to 300 × 200 cells. A grid search of that size
+   should take milliseconds: the cost is the per-node shapely check (audit note 4), not the search.</li>
+<li><strong>RRT* (first solution) is the best shipped planner today:</strong> 90/90 success, all safe, 0.1–0.5 s median, but 18–31 %
+   longer than the best safe path and wiggly (9–24 rad of turning).</li>
+<li><strong>Informed RRT* gives the shortest safe paths</strong> (1–14 % over the best) at 2–4 s; it failed 3/30 on Perlin within
+   1500 iterations. <strong>PRM</strong> is short (2–5 % over) but slow (7–31 s, it builds the roadmap per query) and failed 8/30
+   in the cave (500 samples are too few for 50 × 50 m).</li>
+<li><strong>"Safe" planners still touch in execution</strong> (2–9 contacts per map for Informed RRT* and PRM): they plan with
+   zero margin, so the path passes at exactly the robot radius and any tracking error is a contact. RRT and RRT*
+   (whose paths have a bit of slack) had 0–3.</li>
+</ol>
+<h3>Next steps (each is a separate change to be measured with this benchmark; none started)</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>change</th>
+<th>expected effect</th>
+<th>cheap?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>grid planners on a <strong>C-space grid</strong>: occupancy dilated by robot radius + margin, read from a precomputed array</td>
+<td>A*/JPS safe; time from seconds to ~10–100 ms</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>safety margin</strong> (inflation or a clearance cost, as in Nav2's costmap) for all planners</td>
+<td>execution contacts to 0</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>path post-processing</strong>: line-of-sight shortcut, then smoothing</td>
+<td>grid paths lose the zig-zag (turning ÷ 3–5); RRT* length ratio toward 1.05</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>4</td>
+<td>any-angle search (Theta*), or Hybrid A* for diff/Ackermann robots</td>
+<td>shorter grid paths without post-processing; kinematic feasibility</td>
+<td>medium</td>
+</tr>
+<tr>
+<td>5</td>
+<td>fix RRT square sampling (audit 3)</td>
+<td>fewer wasted samples on non-square maps</td>
+<td>trivial</td>
+</tr>
+</tbody>
+</table>
+<p>Step 1 is also what the multi-robot work needs: prioritized planning and CBS call a single-robot space-time A* many
+times, so a fast, radius-aware A* is the base of everything in <a href="https://github.com/waxz/path-planner-dev/blob/main/README.md">README.md</a>.</p>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/reports/single_robot.md">docs/reports/single_robot.md</a></footer>
+</body></html>

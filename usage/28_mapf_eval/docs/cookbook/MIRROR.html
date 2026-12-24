@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Keeping book and project in step</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>Keeping book and project in step</h1>
+<p><strong>The rule:</strong> theory guides the experiment, the experiment corrects the theory. Neither changes alone.</p>
+<table>
+<thead>
+<tr>
+<th>when</th>
+<th>do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>starting work on a part</td>
+<td>read its chapter first; the plan names the chapter</td>
+</tr>
+<tr>
+<td>an experiment confirms or contradicts a chapter</td>
+<td>change the text and its Mirror table in the same commit</td>
+</tr>
+<tr>
+<td>a failure is explained</td>
+<td>add it to <a href="21-case-studies.html">chapter 21</a>: symptom, what we believed, test, truth, lesson</td>
+</tr>
+<tr>
+<td>a number changes</td>
+<td>re-run the demo or the benchmark, change the number; never round a memory</td>
+</tr>
+<tr>
+<td>an idea is only theory</td>
+<td>say so in the Mirror table ("none yet")</td>
+</tr>
+<tr>
+<td>a published result is used</td>
+<td>reproduce it first, or mark it "quoted, not reproduced"</td>
+</tr>
+</tbody>
+</table>
+<p>Check: <code>python code/run_all.py</code> runs every demo, and each demo checks its own claims.</p>
+<h2>Map</h2>
+<table>
+<thead>
+<tr>
+<th>chapter</th>
+<th>project code</th>
+<th>benchmark or experiment</th>
+<th>state</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2 robot models</td>
+<td>ir-sim kinematics</td>
+<td><a href="code/ch02_models.py"><code>code/ch02_models.py</code></a></td>
+<td>demos only; robots are discs</td>
+</tr>
+<tr>
+<td>3 maps</td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/include/irplan/grid.hpp"><code>cpp/include/irplan/grid.hpp</code></a></td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/tests/test_irplan.cpp"><code>cpp/tests/test_irplan.cpp</code></a>, <a href="code/ch03_maps.py"><code>code/ch03_maps.py</code></a></td>
+<td>in use</td>
+</tr>
+<tr>
+<td>4 search</td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/include/irplan/astar.hpp"><code>cpp/include/irplan/astar.hpp</code></a></td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/movingai_cpp.py"><code>movingai_cpp.py</code></a> (5,140/5,140)</td>
+<td>in use</td>
+</tr>
+<tr>
+<td>5 grid planning</td>
+<td><code>GridPlanner</code> in <a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/src/bindings.cpp"><code>cpp/src/bindings.cpp</code></a></td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/single_bench.py"><code>single_bench.py</code></a>, <a href="../reports/single_robot.html">single_robot.md</a></td>
+<td>in use; best safe path on 30/30</td>
+</tr>
+<tr>
+<td>6 sampling</td>
+<td>– (ir-sim's planners are the baseline)</td>
+<td><a href="../reports/single_robot.html">single_robot.md</a></td>
+<td>theory ahead of code</td>
+</tr>
+<tr>
+<td>7 cars</td>
+<td>–</td>
+<td><a href="code/ch02_models.py"><code>code/ch02_models.py</code></a> (Dubins)</td>
+<td>theory ahead of code</td>
+</tr>
+<tr>
+<td>8 trajectories</td>
+<td>shortcut in <code>astar.hpp</code></td>
+<td><a href="code/ch08_smoothing.py"><code>code/ch08_smoothing.py</code></a></td>
+<td>shortcut in use; no time law yet</td>
+</tr>
+<tr>
+<td>9 reactive</td>
+<td>ir-sim ORCA</td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_eval.py"><code>mapf_eval.py</code></a> <code>astar+orca</code></td>
+<td>baseline only</td>
+</tr>
+<tr>
+<td>10 following</td>
+<td><code>execute</code> in <a href="https://github.com/waxz/path-planner-dev/blob/main/single_bench.py"><code>single_bench.py</code></a>, <code>run</code> in <a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_eval.py"><code>mapf_eval.py</code></a></td>
+<td><a href="../reports/reproduction.html">reproduction.md</a> section 3</td>
+<td>in use</td>
+</tr>
+<tr>
+<td>11 MAPF problem</td>
+<td><code>check_plan</code>, metrics in <a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/include/irplan/mapf.hpp"><code>mapf.hpp</code></a></td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_bench_cpp.py"><code>mapf_bench_cpp.py</code></a></td>
+<td>in use</td>
+</tr>
+<tr>
+<td>12 prioritized</td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_core.py"><code>mapf_core.py</code></a></td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/scale_plan.py"><code>scale_plan.py</code></a></td>
+<td>Python baseline</td>
+</tr>
+<tr>
+<td>13 CBS</td>
+<td><a href="code/mapf_small.py"><code>code/mapf_small.py</code></a></td>
+<td><a href="code/ch13_cbs.py"><code>code/ch13_cbs.py</code></a></td>
+<td>teaching version</td>
+</tr>
+<tr>
+<td>14 reductions</td>
+<td><code>plan_cpsat</code> in <a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_core.py"><code>mapf_core.py</code></a></td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/scale_plan.py"><code>scale_plan.py</code></a>, <a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_vs_lacam3.py"><code>mapf_vs_lacam3.py</code></a></td>
+<td>reference for small instances</td>
+</tr>
+<tr>
+<td>15 scaling</td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/include/irplan/mapf.hpp"><code>cpp/include/irplan/mapf.hpp</code></a> (PIBT with swap, LaCAM, LaCAM*)</td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_bench_cpp.py"><code>mapf_bench_cpp.py</code></a>, <a href="https://github.com/waxz/path-planner-dev/blob/main/run_lacam3.py"><code>run_lacam3.py</code></a></td>
+<td>in use</td>
+</tr>
+<tr>
+<td>16 allocation</td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/task_alloc.py"><code>task_alloc.py</code></a></td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/README.md">README.md</a></td>
+<td>comparison only</td>
+</tr>
+<tr>
+<td>17 execution</td>
+<td><code>run</code> in <a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_eval.py"><code>mapf_eval.py</code></a></td>
+<td><a href="code/ch17_execution.py"><code>code/ch17_execution.py</code></a></td>
+<td>ADG in the demo, not yet in ir-sim</td>
+</tr>
+<tr>
+<td>20 evaluation</td>
+<td>all benchmark scripts</td>
+<td><a href="../reports/reproduction.html">reproduction.md</a></td>
+<td>in use</td>
+</tr>
+<tr>
+<td>21 case studies</td>
+<td>–</td>
+<td>–</td>
+<td>nineteen cases</td>
+</tr>
+<tr>
+<td>23 progress and lessons</td>
+<td>all of <code>usage/28_mapf_eval</code></td>
+<td><a href="../reports/gap_report.html">gap_report.md</a>, <a href="../reports/reproduction.html">reproduction.md</a></td>
+<td>snapshot 2026-12-25</td>
+</tr>
+</tbody>
+</table>
+<h2>Open questions the book asks the project</h2>
+<ol>
+<li>Chapter 15: <strong>mostly answered.</strong> PIBT swap, Monte-Carlo generation and LNS refinement (with SIPP and the matching
+   objective) are reproduced; over 32 maps ours reaches SoL/LB 1.305 against 1.373 for the reference refiner and 1.266
+   for full lacam3. Still open: dense rooms and mazes (refinement in parallel with LaCAM*), SUO, PIBT throughput.</li>
+<li>Chapter 17: ADG execution in ir-sim with continuous robots. How much margin does following at close range need?</li>
+<li>Chapter 5: Theta* or fillets on the same core, against the 29.1 s shortcut baseline of chapter 8.</li>
+<li>Chapter 14: CP-SAT with the makespan bound for true sum-of-costs optimality, as the reference for small instances.</li>
+<li>Chapter 9: ORCA with the shelves as obstacle lines. Does it remove the shelf contacts?</li>
+</ol>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/MIRROR.md">docs/cookbook/MIRROR.md</a></footer>
+</body></html>

@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1. What planning is</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>1. What planning is</h1>
+<p><em>Level: beginner. Needs: nothing.</em></p>
+<h2>The question</h2>
+<p>A robot is at $A$ and must reach $B$ without hitting anything. <strong>Path planning</strong> answers <em>which way</em>. Three other
+questions sit next to it. Keep them apart, because mixing them causes most beginner bugs:</p>
+<table>
+<thead>
+<tr>
+<th>question</th>
+<th>name</th>
+<th>output</th>
+<th>chapter</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>which way?</td>
+<td>path planning</td>
+<td>a curve in space</td>
+<td>3–7</td>
+</tr>
+<tr>
+<td>how fast along it?</td>
+<td>time parametrisation, trajectory</td>
+<td>position as a function of time</td>
+<td>8</td>
+</tr>
+<tr>
+<td>what do the motors do now?</td>
+<td>control, path following</td>
+<td>velocity or torque commands</td>
+<td>10</td>
+</tr>
+<tr>
+<td>how do I avoid what I did not plan for?</td>
+<td>reactive planning, collision avoidance</td>
+<td>a corrected command</td>
+<td>9</td>
+</tr>
+</tbody>
+</table>
+<p>With several robots, two more questions appear: <strong>who goes where</strong> (task allocation, chapter 16), and <strong>who waits
+for whom</strong> (multi-agent path finding, chapters 11–15).</p>
+<h2>The ingredients</h2>
+<ol>
+<li><strong>A robot model.</strong> What shape the robot has and how it can move. A round robot that can move in any direction
+   (<em>omnidirectional</em>) is the easy case. A car cannot move sideways. That one fact changes the mathematics
+   (chapters 2 and 7).</li>
+<li><strong>A map.</strong> Obstacles as polygons, or as an occupancy grid: a raster of cells, each free or occupied (chapter 3).</li>
+<li><strong>A cost.</strong> Length, time, energy, distance kept from obstacles, or a weighted mix. "Optimal" means optimal <em>for
+   a cost</em>. Optimal in length is often bad in time (chapter 8).</li>
+<li><strong>Constraints.</strong> Stay in free space. Respect speed and turning limits. With several robots, never be in the same
+   place at the same time.</li>
+</ol>
+<h2>What a planner promises</h2>
+<table>
+<thead>
+<tr>
+<th>property</th>
+<th>meaning</th>
+<th>example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>complete</strong></td>
+<td>finds a path if one exists, and says "none" otherwise</td>
+<td>A* on a finite grid</td>
+</tr>
+<tr>
+<td><strong>resolution complete</strong></td>
+<td>complete for the given grid; a passage narrower than a cell may be missed</td>
+<td>grid A*</td>
+</tr>
+<tr>
+<td><strong>probabilistically complete</strong></td>
+<td>the probability of finding a path goes to 1 as it runs longer</td>
+<td>RRT</td>
+</tr>
+<tr>
+<td><strong>optimal</strong></td>
+<td>the path it returns has the lowest cost</td>
+<td>A* with an admissible heuristic</td>
+</tr>
+<tr>
+<td><strong>asymptotically optimal</strong></td>
+<td>the cost converges to the optimum as it runs longer</td>
+<td>RRT*, PRM*</td>
+</tr>
+<tr>
+<td><strong>bounded suboptimal</strong></td>
+<td>cost at most $w$ times the optimum</td>
+<td>weighted A*, ECBS</td>
+</tr>
+<tr>
+<td><strong>anytime</strong></td>
+<td>returns a solution early and improves it while time remains</td>
+<td>ARA*, LaCAM*</td>
+</tr>
+</tbody>
+</table>
+<p>Promises hold for the <em>model</em>. A planner can be complete on its grid and still drive the real robot into a wall.
+That happens when the grid ignores the robot's size, as ir-sim's grid planners did (chapter 5, case 1 in chapter 21).</p>
+<h2>Global and local</h2>
+<p>A <strong>global</strong> planner sees the whole map and plans the whole route, typically once per second or less. A <strong>local</strong>
+planner sees only the neighbourhood and corrects the motion many times per second. Most mobile robots run both: a
+global path, and a local method that follows it and dodges what moves (chapter 9).</p>
+<h2>One robot or many</h2>
+<p>One robot searches a space of dimension 2 or 3 (position, heading). $n$ robots planned together search a space of
+dimension $2n$ or $3n$. For a grid with $V$ free cells, the joint state space has about $V^n$ states. On
+the 32 × 32 grid of chapter 15, with 819 free cells and 409 robots, that is $819^{409}$. Part III is about not
+searching that space directly.</p>
+<h2>A map of the book</h2>
+<pre><code> geometry &amp; models (2, 3) ─► search on graphs (4) ─► grids (5) ─────────────┐
+                           └► sampling (6) ─► cars, dynamics (7) ─► trajectories (8) ─► following (10)
+                                                                    reactive safety (9) ┘
+ many robots: the problem (11) ─► decoupled (12) ─► optimal (13, 14) ─► scalable (15)
+              who goes where (16) ─► execution on robots (17)
+ research: learning (18), complexity (19), evaluation (20), case studies (21), method (22)
+</code></pre>
+<h2>Exercises</h2>
+<ol>
+<li>Name the cost you would minimise for a delivery robot in a hospital corridor, and one constraint that is not
+   geometric.</li>
+<li>Why is "complete" not enough to trust a planner on a real robot? Give two reasons.</li>
+<li>For 10 robots on a 50 × 50 free grid, estimate the size of the joint state space. How long would it take to
+   enumerate it at $10^9$ states per second?</li>
+</ol>
+<h2>Mirror</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>project code</td>
+<td>the whole of <a href="https://github.com/waxz/path-planner-dev/blob/main/README.md"><code>usage/28_mapf_eval</code></a></td>
+</tr>
+<tr>
+<td>experiment</td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/README.md">README.md</a> (the case study that started the project), <a href="../reports/single_robot.html">single_robot.md</a></td>
+</tr>
+<tr>
+<td>what it taught us</td>
+<td>the warning above: a complete planner on a model that ignores the robot's size still collides</td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/01-what-is-planning.md">docs/cookbook/01-what-is-planning.md</a></footer>
+</body></html>

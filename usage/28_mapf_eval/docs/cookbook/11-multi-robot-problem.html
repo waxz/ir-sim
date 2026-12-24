@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>11. The multi-robot problem</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>11. The multi-robot problem</h1>
+<p><em>Level: intermediate +. Needs: chapter 4. Code: <a href="code/ch11_mapf_basics.py"><code>code/ch11_mapf_basics.py</code></a>,
+<a href="code/mapf_small.py"><code>code/mapf_small.py</code></a>.</em></p>
+<h2>Multi-agent path finding (MAPF)</h2>
+<p>A graph $G=(V,E)$, typically a 4-connected grid, and $n$ agents with starts $s_i$ and goals $g_i$. Time is
+discrete. In each step every agent moves to a neighbouring vertex or waits. A solution is a set of paths
+$\pi_i:\{0,1,\dots\}\to V$ with $\pi_i(0)=s_i$, ending at $g_i$, after which the agent stays there, such that no two
+agents conflict (Stern et al. 2019 define the variants):</p>
+<table>
+<thead>
+<tr>
+<th>conflict</th>
+<th>meaning</th>
+<th>usually</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>vertex</td>
+<td>$\pi_i(t)=\pi_j(t)$</td>
+<td>forbidden</td>
+</tr>
+<tr>
+<td>edge (swap)</td>
+<td>$\pi_i(t)=\pi_j(t+1)$ and $\pi_i(t+1)=\pi_j(t)$</td>
+<td>forbidden</td>
+</tr>
+<tr>
+<td>following</td>
+<td>$\pi_i(t+1)=\pi_j(t)$</td>
+<td>allowed on grids; forbidden in some robot models</td>
+</tr>
+<tr>
+<td>cycle</td>
+<td>agents rotate around a cycle in one step</td>
+<td>allowed with following</td>
+</tr>
+</tbody>
+</table>
+<p>The MovingAI MAPF benchmark and all solvers in this book forbid vertex and swap conflicts and allow following and
+cycles. Whether your robots can really follow at zero distance is a question for chapter 17.</p>
+<h2>Objectives</h2>
+<table>
+<thead>
+<tr>
+<th>objective</th>
+<th>definition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>makespan</strong></td>
+<td>$\max_i T_i$, with $T_i$ the time of $i$'s final arrival</td>
+</tr>
+<tr>
+<td><strong>sum of costs (SoC)</strong></td>
+<td>$\sum_i T_i$</td>
+</tr>
+<tr>
+<td><strong>sum of loss (SoL)</strong></td>
+<td>$\sum_i\#\{t:\ \pi_i(t-1)\neq g_i\ \text{or}\ \pi_i(t)\neq g_i\}$: waits at the goal are free, even if the agent leaves later</td>
+</tr>
+<tr>
+<td><strong>lower bound (LB)</strong></td>
+<td>$\sum_i d_i(s_i)$, the agents' shortest paths ignoring each other</td>
+</tr>
+</tbody>
+</table>
+<p>SoL $\le$ SoC, always. They differ when an agent reaches its goal, waits, and steps aside to let another pass. In
+the demo's example plan, SoC is 8 and SoL is 7. lacam3 reports SoL; most of the literature reports SoC. <strong>We
+compared our planner's SoC with lacam3's SoL</strong> and concluded that ours was 10–15 % worse. On the same metric it was
+on par (case 12 in chapter 21). Always check <em>which</em> sum.</p>
+<h2>Makespan and sum of costs pull apart</h2>
+<p>Minimising the makespan and minimising the sum of costs are different problems. Among plans with the smallest
+makespan, the cheapest may cost more than the overall cheapest. The demo searches the joint state space exactly
+(Dijkstra over positions plus a "finished" flag per agent) on random 5 × 4 grids with 3 agents. On 13 of 332
+instances, the minimum-makespan plans cost more. For example, the minimum makespan 6 allows a sum of costs of 13,
+while the optimum is 12 at makespan 7.</p>
+<p>Our CP-SAT model searched the smallest makespan first and reported "optimal". It was optimal only among plans of that
+makespan (chapter 14).</p>
+<h2>Solvability</h2>
+<p>Not every instance has a solution. Two agents swapping the ends of a corridor cannot pass each other; the demo's
+exact search proves it. One side pocket makes it solvable: SoC 8, makespan 5. In general:</p>
+<ul>
+<li><strong>Feasibility</strong> of MAPF on graphs is decidable in polynomial time (Kornhauser, Miller and Spirakis 1984). On trees,
+  and on biconnected graphs with at least two empty vertices, simple conditions decide it, and constructive
+  algorithms (push-and-swap and relatives) find solutions with many moves.</li>
+<li><strong>Optimal</strong> MAPF is NP-hard for makespan and for SoC (Yu and LaValle 2013; Surynek 2010), even on planar graphs
+  and grids (chapter 19).</li>
+</ul>
+<p>So: deciding <em>whether</em> is easy, finding the <em>best</em> is hard, and practical solvers sit between.</p>
+<h2>The joint search, and why nobody uses it</h2>
+<p>Treat the $n$ agents as one robot in the product graph $V^n$, with $5^n$ moves per state (each agent: 4 moves or
+wait). A* there is optimal and complete, and exponential in $n$. The demo's exact solver handles 3 agents on 25
+cells. <strong>Operator decomposition</strong> (Standley 2010) expands one agent at a time and makes 4–5 agents practical.
+<strong>M</strong>* (Wagner and Choset 2011) couples agents only where they collide. Part III is about methods that never build
+the product space: decoupling (chapter 12), conflict-driven search (13), reductions to solvers (14), and rules plus
+lazy search (15).</p>
+<h2>Exercises</h2>
+<ol>
+<li>In the corridor-with-pocket instance, write down an optimal plan and check its SoC by hand.</li>
+<li>Construct a two-agent instance where SoL &lt; SoC for every optimal plan.</li>
+<li>Why is the "finished" flag needed in the joint search for SoC, but not for SoL?</li>
+</ol>
+<h2>Mirror</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>project code</td>
+<td><code>check_plan</code> and the two metrics in <a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/include/irplan/mapf.hpp"><code>cpp/include/irplan/mapf.hpp</code></a></td>
+</tr>
+<tr>
+<td>experiment</td>
+<td><a href="code/ch11_mapf_basics.py"><code>code/ch11_mapf_basics.py</code></a>; <a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_bench_cpp.py"><code>mapf_bench_cpp.py</code></a> reports both metrics</td>
+</tr>
+<tr>
+<td>what it taught us</td>
+<td>the SoC/SoL mix-up; makespan-first CP-SAT is not SoC-optimal</td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/11-multi-robot-problem.md">docs/cookbook/11-multi-robot-problem.md</a></footer>
+</body></html>

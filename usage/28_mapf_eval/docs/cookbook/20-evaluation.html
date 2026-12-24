@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>20. Evaluation, benchmarks, reproduction</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>20. Evaluation, benchmarks, reproduction</h1>
+<p><em>Level: all. Project: <a href="../reports/reproduction.html">reproduction.md</a>, all benchmark scripts.</em></p>
+<h2>Benchmarks</h2>
+<table>
+<thead>
+<tr>
+<th>benchmark</th>
+<th>what</th>
+<th>published answers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MovingAI grid (Sturtevant 2012)</td>
+<td>game and city maps; scenarios in length buckets</td>
+<td>optimal length per query (8-connected, no corner cutting)</td>
+</tr>
+<tr>
+<td>MovingAI MAPF (Stern et al. 2019)</td>
+<td>33 grids; random and even scenarios; up to 1,000 agents</td>
+<td>none in the files; best known results on the MAPF tracker</td>
+</tr>
+<tr>
+<td>MAPF tracker (<a href="https://tracker.pathfinding.ai">tracker.pathfinding.ai</a>)</td>
+<td>best known solutions and lower bounds for the MAPF benchmark</td>
+<td>per instance: closed, solved or unknown</td>
+</tr>
+<tr>
+<td>OMPL benchmarking, Planner Arena</td>
+<td>sampling planners on arm and rigid-body problems</td>
+<td>distributions of time and cost</td>
+</tr>
+<tr>
+<td>POGEMA (2024)</td>
+<td>partially observable MAPF for learning</td>
+<td>baselines</td>
+</tr>
+<tr>
+<td>League of Robot Runners (2023–)</td>
+<td>lifelong MAPF competition</td>
+<td>leaderboard</td>
+</tr>
+</tbody>
+</table>
+<h2>Metrics, and the traps</h2>
+<table>
+<thead>
+<tr>
+<th>metric</th>
+<th>trap</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>success rate</td>
+<td>report it first; a median over solved instances hides failures</td>
+</tr>
+<tr>
+<td>path length / cost</td>
+<td>which cost? SoC or SoL (<a href="11-multi-robot-problem.html">chapter 11</a>); ratio to which lower bound?</td>
+</tr>
+<tr>
+<td>planning time</td>
+<td>wall clock around the whole call, including model building (chapter 14)</td>
+</tr>
+<tr>
+<td>clearance</td>
+<td>on a raster finer than the planner's (<a href="../reports/single_robot.html">single_robot.md</a> uses 0.05 m)</td>
+</tr>
+<tr>
+<td>executed contacts</td>
+<td>depend on the follower too (chapter 10); validate it on known-good paths</td>
+</tr>
+<tr>
+<td>anytime quality</td>
+<td>cost at fixed times, not only the final cost</td>
+</tr>
+</tbody>
+</table>
+<h2>Fair comparison checklist</h2>
+<ol>
+<li>Same instances: same map files, same scenario lines, same agent counts.</li>
+<li>Same metric, <em>computed by the same code</em>. We read lacam3's <code>get_sum_of_loss</code> to learn what its numbers meant.</li>
+<li>Same lower bound. <a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_vs_lacam3.py"><code>mapf_vs_lacam3.py</code></a> asserts that ours equals lacam3's.</li>
+<li>Same time budget, same machine, one job per core, nothing else running.</li>
+<li>Same tuning effort for every method.</li>
+<li>Report failures, time-outs, and the instances where each method fails.</li>
+<li>An independent validity checker for every plan: <code>check_plan</code> in <a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/include/irplan/mapf.hpp"><code>mapf.hpp</code></a>.</li>
+</ol>
+<h2>Reproducing a published result</h2>
+<table>
+<thead>
+<tr>
+<th>published result</th>
+<th>ours</th>
+<th>status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MovingAI optimal lengths</td>
+<td>our C++ A*: 5,140/5,140 within 1e-7</td>
+<td>reproduced</td>
+</tr>
+<tr>
+<td>same</td>
+<td>ir-sim's A*/JPS: 11 and 18 failures in 80, up to 5.5 % and 14.7 % long</td>
+<td>not reproduced; cause found (chapter 5)</td>
+</tr>
+<tr>
+<td>lacam3, Sec. 8.1: about 30 % cost reduction against LaCAM* (409 agents, 10 s)</td>
+<td>28.2 % (23–32 %), 25/25</td>
+<td>reproduced (one seed of four)</td>
+</tr>
+<tr>
+<td>lacam3, Sec. 8.2: LaCAM* solves all, lacam3 fails 1 of 800</td>
+<td>32/32 and 32/32 on instance 1</td>
+<td>consistent (sample of 32)</td>
+</tr>
+<tr>
+<td>vanilla LaCAM (lacam3 binary, <code>--no-all</code>)</td>
+<td>our C++ LaCAM: same success, same quality, same unsolved maps</td>
+<td>reproduced by an independent implementation</td>
+</tr>
+</tbody>
+</table>
+<p>The last row is the strongest kind of reproduction: a second implementation written from the paper, run against the
+original binary on the same instances.</p>
+<p><strong>Say what you did not reproduce.</strong> Here: one seed instead of four (Sec. 8.1), one instance per map instead of 25
+(Sec. 8.2), LNS2's 64 % not re-run, a 6-core machine instead of 28 cores.</p>
+<h2>Exercises</h2>
+<ol>
+<li>Our 32-map comparison used one instance per map. How many instances per map would you need to distinguish 1 failure
+   in 800 from 0?</li>
+<li>Write the comparison table you would put in a paper for our LaCAM against lacam3, including failures.</li>
+</ol>
+<h2>Mirror</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>project code</td>
+<td>all benchmark scripts in <a href="https://github.com/waxz/path-planner-dev/tree/main/."><code>usage/28_mapf_eval</code></a></td>
+</tr>
+<tr>
+<td>experiment</td>
+<td><a href="../reports/reproduction.html">reproduction.md</a></td>
+</tr>
+<tr>
+<td>what it taught us</td>
+<td>the checklist above, each item learned from a mistake in chapter 21</td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/20-evaluation.md">docs/cookbook/20-evaluation.md</a></footer>
+</body></html>

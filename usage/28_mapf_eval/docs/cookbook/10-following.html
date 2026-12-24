@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>10. Following a path</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>10. Following a path</h1>
+<p><em>Level: intermediate. Needs: chapters 2, 8. Project: <code>execute</code> in <a href="https://github.com/waxz/path-planner-dev/blob/main/single_bench.py"><code>single_bench.py</code></a>, <code>run</code> in
+<a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_eval.py"><code>mapf_eval.py</code></a>.</em></p>
+<h2>The gap between plan and motion</h2>
+<p>A planner's guarantee ends at the path. The robot is somewhere near it, with a velocity, delays and wheel slip. Every
+centimetre of tracking error comes out of the clearance the planner left.</p>
+<h2>Pure pursuit</h2>
+<p>Pick a point on the path a <strong>lookahead</strong> distance $L$ ahead of the robot's projection. Steer on the arc through it:
+for a car or unicycle, the curvature is</p>
+<p>$$\kappa=\frac{2\sin\alpha}{L},$$</p>
+<p>with $\alpha$ the angle between the heading and the line to the lookahead point (Coulter 1992). Small $L$ gives
+precise tracking and oscillation; large $L$ is smooth and <strong>cuts corners</strong> by about $L\sin(\phi/2)$ at a corner of
+angle $\phi$.</p>
+<p>For an omnidirectional robot, the same idea is a velocity towards the lookahead point. That is what our benchmarks
+use.</p>
+<h2>Two followers, measured</h2>
+<p>The single-robot benchmark first used a waypoint follower: head to the next waypoint, and switch to the one after
+when within 0.3 m. On a path that kept 0.33 m of clearance it still touched obstacles. Switching 0.3 m early cuts
+every corner by up to that much. The contacts then measure the follower, not the planner (case 10 in chapter 21).
+The replacement projects the robot onto the path, searching forward from the current progress only, and aims 0.15 m
+ahead along it. Then:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>RRT* path, warehouse query 0</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>waypoint follower (switch at 0.3 m)</td>
+<td>1 contact</td>
+</tr>
+<tr>
+<td>projection + 0.15 m lookahead</td>
+<td>0 contacts</td>
+</tr>
+</tbody>
+</table>
+<p>A second, quieter bug in the same follower: it scaled the speed by the distance to the lookahead point. With a
+0.15 m lookahead the robot crawled at 0.6 m/s instead of 1 m/s, 27 s became 43 s, and nothing failed.
+<strong>Check that the robot moves as fast as you think.</strong></p>
+<h2>Time-indexed tracking</h2>
+<p>A multi-robot plan is a schedule: robot $i$ should be at $\pi_i(t)$ at time $t$. Track the reference
+$p_{\text{ref}}(t)$, interpolated between cells, with feed-forward plus feedback,</p>
+<p>$$v=\dot p_{\text{ref}}(t)+K\,(p_{\text{ref}}(t)-p),\qquad \lVert v\rVert\le v_{\max}.$$</p>
+<p>This is what <a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_eval.py"><code>mapf_eval.py</code></a> does with $K=2$, 1 s per grid step. It works while every robot keeps up.
+A delayed robot breaks the schedule's assumptions (chapter 17).</p>
+<h2>Feedback controllers with guarantees</h2>
+<table>
+<thead>
+<tr>
+<th>controller</th>
+<th>for</th>
+<th>property</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>pure pursuit</td>
+<td>cars, unicycles</td>
+<td>simple; corner cutting grows with $L$</td>
+</tr>
+<tr>
+<td>Stanley (Thrun et al. 2006)</td>
+<td>cars, front-axle error</td>
+<td>converges exponentially for small errors</td>
+</tr>
+<tr>
+<td>Kanayama et al. (1990)</td>
+<td>unicycle tracking a reference trajectory</td>
+<td>Lyapunov-stable tracking</td>
+</tr>
+<tr>
+<td>MPC, MPCC</td>
+<td>any model with limits</td>
+<td>handles constraints; needs a solver at the control rate</td>
+</tr>
+</tbody>
+</table>
+<h2>The margin budget</h2>
+<p>Plan with radius $r$ plus a margin $m$. The margin must cover the sum of:
+- the grid bound $0.71\Delta$ (chapter 3);
+- the follower's corner cutting and overshoot;
+- localisation error;
+- the robot's size uncertainty (bumpers, payload).</p>
+<p>In our cave map, $m=0.05$ m (just over $0.71\Delta=0.035$ m) gave 1 contact in 30 runs, and $m=0.15$ m gave none
+in 24 (<a href="../reports/reproduction.html">reproduction.md</a>, section 3).</p>
+<h2>Exercises</h2>
+<ol>
+<li>Show that pure pursuit's corner-cutting distance at a corner of angle $\phi$ is about $L\sin(\phi/2)$ for small $L$.</li>
+<li>Our follower searches the projection forward only, at most 1 m ahead. What goes wrong with a global
+   nearest-point projection on a path that passes near itself?</li>
+<li>Estimate the margin your own robot needs from the list above.</li>
+</ol>
+<h2>Mirror</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>project code</td>
+<td><code>execute</code> in <a href="https://github.com/waxz/path-planner-dev/blob/main/single_bench.py"><code>single_bench.py</code></a> (projection, lookahead 0.15 m); <code>run</code> in <a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_eval.py"><code>mapf_eval.py</code></a> (time-indexed, $K=2$)</td>
+</tr>
+<tr>
+<td>experiment</td>
+<td><a href="../reports/single_robot.html">single_robot.md</a>, <a href="../reports/reproduction.html">reproduction.md</a> section 3</td>
+</tr>
+<tr>
+<td>what it taught us</td>
+<td>the follower's corner cutting, and its slow speed; the 0.15 m margin</td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/10-following.md">docs/cookbook/10-following.md</a></footer>
+</body></html>

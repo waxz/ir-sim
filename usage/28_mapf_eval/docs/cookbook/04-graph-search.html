@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>4. Graph search: BFS, Dijkstra, A\</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>4. Graph search: BFS, Dijkstra, A*</h1>
+<p><em>Level: intermediate. Needs: chapter 3, a priority queue. Code: <a href="code/ch04_search.py"><code>code/ch04_search.py</code></a>;
+project: <a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/include/irplan/astar.hpp"><code>cpp/include/irplan/astar.hpp</code></a>.</em></p>
+<h2>A grid is a graph</h2>
+<p>Vertices are free cells. Edges join neighbours: 4 (up, down, left, right) or 8 (with diagonals). Costs are 1 for a
+straight move and $\sqrt2$ for a diagonal. <strong>Corner cutting</strong> is the question of whether a diagonal move may pass
+between two blocked cells, or next to one. The MovingAI benchmark forbids it if <em>either</em> side cell is blocked. A robot
+of any size must forbid it too (chapter 5).</p>
+<h2>Breadth-first search and Dijkstra</h2>
+<p>With equal edge costs, <strong>BFS</strong> visits vertices in order of their number of steps from the start. That is optimal.
+With different costs, <strong>Dijkstra's algorithm</strong> keeps a priority queue ordered by the cost so far, $g(v)$, and always
+expands the cheapest vertex. When a vertex leaves the queue its $g$ is final, because all costs are non-negative.
+The cost is $O(E+V\log V)$ with a binary heap.</p>
+<h2>A*</h2>
+<p>Dijkstra searches in all directions. <strong>A</strong>* (Hart, Nilsson and Raphael 1968) orders the queue by</p>
+<p>$$f(v)=g(v)+h(v),$$</p>
+<p>where $h(v)$ estimates the cost from $v$ to the goal.</p>
+<ul>
+<li>$h$ is <strong>admissible</strong> if $h(v)\le d(v)$, the true cost to go. Then A* returns an optimal path.</li>
+<li>$h$ is <strong>consistent</strong> if $h(u)\le w(u,v)+h(v)$ for every edge. Then $f$ never decreases along a path, a vertex is
+  final when first expanded, and A* expands no vertex that Dijkstra would skip. Consistent implies admissible.</li>
+<li>With $h=0$, A* is Dijkstra.</li>
+</ul>
+<p><strong>Why A* is optimal (consistent $h$).</strong> Suppose A* expands the goal with cost $g&gt;d^*$. On an optimal path there is a
+vertex $u$ still in the queue with $g(u)=d^*(u)$, so $f(u)=g(u)+h(u)\le d^*&lt;g$. A* would have expanded $u$ first.
+Contradiction.</p>
+<p><strong>Heuristics for grids.</strong> With $\Delta x=|x-x_g|$ and $\Delta y=|y-y_g|$:</p>
+<table>
+<thead>
+<tr>
+<th>grid</th>
+<th>exact cost on an empty map</th>
+<th>heuristic</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4-connected</td>
+<td>$\Delta x+\Delta y$</td>
+<td>Manhattan</td>
+</tr>
+<tr>
+<td>8-connected, no corner cutting</td>
+<td>$(\sqrt2-1)\min(\Delta x,\Delta y)+\max(\Delta x,\Delta y)$</td>
+<td>octile</td>
+</tr>
+<tr>
+<td>any-angle</td>
+<td>$\sqrt{\Delta x^2+\Delta y^2}$</td>
+<td>Euclidean</td>
+</tr>
+</tbody>
+</table>
+<p>Each heuristic is the exact cost when there are no obstacles, which makes it the tightest admissible choice for that
+grid. Manhattan on an 8-connected grid <em>overestimates</em> diagonal moves, so it is not admissible there.</p>
+<p>From the demo, on a 120 × 120 grid with 25 % random obstacles, corner to corner:</p>
+<table>
+<thead>
+<tr>
+<th>search</th>
+<th>cost</th>
+<th>/ optimal</th>
+<th>expansions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dijkstra ($h=0$)</td>
+<td>191.92</td>
+<td>1.0000</td>
+<td>10692</td>
+</tr>
+<tr>
+<td>A*, Euclidean</td>
+<td>191.92</td>
+<td>1.0000</td>
+<td>5972</td>
+</tr>
+<tr>
+<td>A*, octile</td>
+<td>191.92</td>
+<td>1.0000</td>
+<td>4531</td>
+</tr>
+<tr>
+<td>A*, Manhattan (inadmissible here)</td>
+<td>195.68</td>
+<td>1.0196</td>
+<td>366</td>
+</tr>
+<tr>
+<td>weighted A*, $w=2$</td>
+<td>204.61</td>
+<td>1.0661</td>
+<td>272</td>
+</tr>
+<tr>
+<td>weighted A*, $w=5$</td>
+<td>211.34</td>
+<td>1.1012</td>
+<td>227</td>
+</tr>
+</tbody>
+</table>
+<p>A tighter admissible heuristic means fewer expansions at the same, optimal, cost. The inadmissible Manhattan
+heuristic is twelve times faster and 2 % worse. That is no accident: it acts like a weighted heuristic.</p>
+<h2>Weighted A* and bounded suboptimality</h2>
+<p>With $f=g+w\,h$ and $w\ge1$, the path costs at most $w$ times the optimum (Pohl 1970). Above, $w=5$ gives
+1.10 × optimal with 47 times fewer expansions than Dijkstra, 20 times fewer than A*. The bound is loose: the real loss is usually far below $w$.
+<strong>ARA</strong>* (Likhachev et al. 2003) starts with a large $w$ and lowers it while time remains, reusing the search. That
+makes it <em>anytime</em>.</p>
+<h2>Implementation details that matter</h2>
+<ul>
+<li><strong>Ties.</strong> Many vertices share the same $f$. Breaking ties towards the <em>larger</em> $g$ (closer to the goal) saves many
+  expansions on open maps. <a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/include/irplan/astar.hpp"><code>astar.hpp</code></a> does this.</li>
+<li><strong>Lazy deletion.</strong> Push a vertex again when its $g$ improves; skip stale entries when popping. This is simpler and
+  usually faster than decrease-key.</li>
+<li><strong>Reusing memory.</strong> Allocate $g$, parent and closed arrays once, and reset them in $O(1)$ with a generation counter
+  instead of clearing.</li>
+<li><strong>Floating point.</strong> Store $g$ in double precision. Sums of $\sqrt2$ in single precision drift by about $10^{-4}$
+  over long paths, enough to fail an exact comparison with a published optimum.</li>
+</ul>
+<h2>Check yourself against published optima</h2>
+<p>The MovingAI grid benchmark (Sturtevant 2012) lists, for every query, the optimal length under these exact rules.
+The demo reproduces all 130 arena queries (max error 1.6e-8). The project's C++ A* reproduces all 5,140 queries
+on six maps, and searches 194 × 194 maps in about 1 ms (<a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/README.md">cpp/README.md</a>). <strong>Do this before
+trusting any grid planner.</strong> ir-sim's own A* did not pass (chapter 5).</p>
+<h2>Exercises</h2>
+<ol>
+<li>Prove that the octile distance is consistent on an 8-connected grid without corner cutting.</li>
+<li>Show that weighted A* returns a path of cost at most $w\,d^*$. Hint: look at the vertex on the optimal path that is
+   in the queue when the goal is expanded.</li>
+<li>Run the demo with corner cutting allowed. The cost drops from 191.92 to 169.08. Why is the "better" path
+   useless for a robot?</li>
+</ol>
+<h2>Mirror</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>project code</td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/include/irplan/astar.hpp"><code>astar.hpp</code></a> (A*, octile, no corner cutting, ties to larger $g$, generation counter)</td>
+</tr>
+<tr>
+<td>experiment</td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/movingai_cpp.py"><code>movingai_cpp.py</code></a>: 5,140/5,140 published optima; <a href="https://github.com/waxz/path-planner-dev/blob/main/movingai_single.py"><code>movingai_single.py</code></a>: ir-sim's A*/JPS fail 11 and 18 of 80</td>
+</tr>
+<tr>
+<td>what it taught us</td>
+<td>reproduce published optima first; it found two problems in ir-sim's planners in minutes</td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/04-graph-search.md">docs/cookbook/04-graph-search.md</a></footer>
+</body></html>

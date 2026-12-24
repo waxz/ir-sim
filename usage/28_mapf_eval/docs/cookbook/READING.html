@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reading list, and what was read</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>Reading list, and what was read</h1>
+<h2>Books</h2>
+<ul>
+<li>S. M. LaValle, <em>Planning Algorithms</em>, Cambridge 2006 (free online). The reference for chapters 2, 6, 7, 19.</li>
+<li>H. Choset et al., <em>Principles of Robot Motion</em>, MIT Press 2005. Configuration space, roadmaps, potentials.</li>
+<li>J.-C. Latombe, <em>Robot Motion Planning</em>, Kluwer 1991. Classical complexity results.</li>
+<li>K. M. Lynch and F. C. Park, <em>Modern Robotics</em>, Cambridge 2017. Kinematics, motion planning, control.</li>
+<li>S. Russell and P. Norvig, <em>Artificial Intelligence: A Modern Approach</em>. Search (chapter 4).</li>
+</ul>
+<h2>Papers by chapter</h2>
+<table>
+<thead>
+<tr>
+<th>ch</th>
+<th>papers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3</td>
+<td>Felzenszwalb and Huttenlocher, "Distance transforms of sampled functions", Theory of Computing 2012. Amanatides and Woo, "A fast voxel traversal algorithm", Eurographics 1987</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Hart, Nilsson and Raphael 1968 (A*). Pohl 1970 (weighted A*). Likhachev, Gordon and Thrun 2003 (ARA*). Sturtevant, "Benchmarks for grid-based pathfinding", IEEE TCIAIG 2012</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Harabor and Grastien 2011 (JPS). Nash et al. 2007 (Theta*). Botea, Müller and Schaeffer 2004 (HPA*). Koenig and Likhachev 2002 (D* Lite)</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Kavraki et al. 1996 (PRM). LaValle 1998 (RRT). Kuffner and LaValle 2000 (RRT-Connect). Karaman and Frazzoli, IJRR 2011 (RRT*, PRM*). Gammell et al. 2014 (Informed RRT*), 2015 (BIT*). Janson et al. 2015 (FMT*)</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Dubins 1957. Reeds and Shepp 1990. Shkel and Lumelsky 2001 (Dubins classification). Laumond et al. 1994. Dolgov et al. 2010 (Hybrid A*). Pivtoraiko and Kelly 2009 (lattices). LaValle and Kuffner 2001 (kinodynamic)</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Bobrow, Dubowsky and Gibson 1985; Pham 2018 (TOPP-RA). Ratliff et al. 2009 (CHOMP). Kalakrishnan et al. 2011 (STOMP). Schulman et al. 2014 (TrajOpt). Mellinger and Kumar 2011 (minimum snap). Marcucci et al. 2023 (graphs of convex sets)</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Khatib 1986. Rimon and Koditschek 1992. Fox, Burgard and Thrun 1997 (DWA). van den Berg, Guy, Lin and Manocha 2011 (ORCA). Ames et al. 2017, 2019 (CBF)</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Coulter 1992 (pure pursuit). Thrun et al. 2006 (Stanley). Kanayama et al. 1990</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Stern et al., "MAPF: definitions, variants, and benchmarks", SoCS 2019. Kornhauser, Miller and Spirakis 1984. Yu and LaValle 2013. Standley 2010. Wagner and Choset 2011 (M*)</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Erdmann and Lozano-Pérez 1987. Silver 2005 (cooperative A*). Phillips and Likhachev 2011 (SIPP). Ma et al. 2019 (PBS)</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Sharon et al. 2015 (CBS). Boyarski et al. 2015 (ICBS). Felner et al. 2018; Li et al. 2019 (CBSH2, symmetry). Barer et al. 2014 (ECBS). Li, Ruml and Koenig 2021 (EECBS). Sharon et al. 2013 (ICTS)</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Yu and LaValle 2016 (ILP). Surynek et al. 2016 (MDD-SAT). Lam et al. 2019 (BCP)</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Okumura et al., AIJ 2022 (PIBT). Okumura, AAAI 2023 (LaCAM); IJCAI 2023 (LaCAM*); AAMAS 2024 (engineered LaCAM*, lacam3). Li et al. 2021, 2022 (MAPF-LNS, LNS2)</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Kuhn 1955. Ma et al. 2017 (MAPD). Hönig et al. 2018 (CBS-TA). Li et al. 2021 (RHCR). Choi, Brunet and How 2009 (CBBA)</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Hönig et al., RA-L 2019 (ADG). Hönig et al. 2016 (MAPF-POST). Andreychuk et al. 2022 (CCBS). Atzmon et al. 2018 (k-robust). Berndt et al. 2020 (switchable ADG)</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Yonetani et al. 2021 (Neural A*). Qureshi et al. 2019 (MPNet). Sartoretti et al. 2019 (PRIMAL). Andreychuk et al. 2025 (MAPF-GPT). Huang et al. 2021, 2022 (learning in CBS and LNS)</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Reif 1979. Schwartz and Sharir 1983. Canny 1988. Canny and Reif 1987. Hopcroft, Schwartz and Sharir 1984. Surynek 2010. Banfi, Basilico and Amigoni 2017</td>
+</tr>
+<tr>
+<td>survey</td>
+<td>Where Paths Collide: a survey of classic and learning-based MAPF, arXiv 2505.19219 (2025)</td>
+</tr>
+</tbody>
+</table>
+<h2>Code read or run for this book</h2>
+<table>
+<thead>
+<tr>
+<th>project</th>
+<th>commit or version</th>
+<th>how used</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ir-sim (<code>irsim/lib/path_planners</code>)</td>
+<td>the fork in <code>/mnt/disk-1/dev/ir-sim</code></td>
+<td>read and benchmarked; the half-cell offset, the radius, corner cutting</td>
+</tr>
+<tr>
+<td>lacam3 (Kei18/lacam3, MIT)</td>
+<td>1c3ecf8</td>
+<td>built and run; <code>pibt.cpp</code>, <code>planner.cpp</code>, <code>hnode.cpp</code>, <code>metrics.cpp</code> read for chapter 15</td>
+</tr>
+<tr>
+<td>MovingAI grid benchmark (DAO maps)</td>
+<td>downloaded 2026-12-24</td>
+<td>optimal lengths reproduced</td>
+</tr>
+<tr>
+<td>MovingAI MAPF benchmark</td>
+<td>downloaded 2026-12-24</td>
+<td>maps and random scenarios</td>
+</tr>
+<tr>
+<td>OR-Tools</td>
+<td>9.15</td>
+<td>CP-SAT and routing</td>
+</tr>
+<tr>
+<td>NVIDIA cuOpt</td>
+<td>26.10.1</td>
+<td>routing</td>
+</tr>
+<tr>
+<td>RVO2 (via pyrvo)</td>
+<td>as installed</td>
+<td>the leg normal of ORCA (chapter 9)</td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/READING.md">docs/cookbook/READING.md</a></footer>
+</body></html>

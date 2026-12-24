@@ -2,7 +2,7 @@
 
 Header-only C++17 core (`include/irplan/`) with a pybind11 module (`irplan`). It holds the single-robot planner and the
 multi-robot planners (PIBT, LaCAM) of [../README.md](../README.md). It fixes the problems found in ir-sim's grid planners
-([../reproduction.md](../reproduction.md), [../single_robot.md](../single_robot.md)).
+([../reproduction.md](../docs/reports/reproduction.md), [../single_robot.md](../docs/reports/single_robot.md)).
 
 | ir-sim A* / JPS | irplan |
 |---|---|
@@ -51,7 +51,7 @@ cost, cells, expanded, seconds = pl.plan_cells(
 ## Multi-robot: PIBT and LaCAM (`include/irplan/mapf.hpp`)
 
 MAPF on a 4-connected grid (vertex and swap conflicts forbidden), written from the papers and checked against the
-lacam3 binary ([../reproduction.md](../reproduction.md) section 4, [cookbook chapter 15](../cookbook/15-scaling.md)).
+lacam3 binary ([../reproduction.md](../docs/reports/reproduction.md) section 4, [cookbook chapter 15](../docs/cookbook/15-scaling.md)).
 
 | mode | what |
 |---|---|

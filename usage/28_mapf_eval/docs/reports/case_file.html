@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Case file: multi-robot path planning in ir-sim with OR-Tools, cuOpt and MAPF solvers</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>Case file: multi-robot path planning in ir-sim with OR-Tools, cuOpt and MAPF solvers</h1>
+<p>Started 2026-12-24 as a feasibility study; this section is its original record. What followed (our own C++
+planner, reproductions, benchmarks) is in <a href="reproduction.html">reproduction.md</a>, <a href="gap_report.html">gap_report.md</a> and
+<a href="../cookbook/23-progress-and-lessons.html">cookbook chapter 23</a>.</p>
+<p><strong>Question.</strong> Can NVIDIA cuOpt, Google OR-Tools or a similar tool be the basis of a multi-robot path planner,
+with ir-sim as the testbed? The work starts from ir-sim's single-robot planner and extends it to several robots.</p>
+<h2>0. Frame: what ir-sim has and what it lacks</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>in ir-sim</th>
+<th>gap</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>single robot, global</td>
+<td><code>lib/path_planners</code>: A*, JPS, RRT, RRT*, Informed RRT*, PRM on <code>env.get_map()</code></td>
+<td>A* is 8-connected and checks cells <strong>without the robot radius</strong> (stage 1 below)</td>
+</tr>
+<tr>
+<td>multi robot, local</td>
+<td><code>rvo</code> behaviour, <code>orca</code> group behaviour (pyrvo), CBF, social force</td>
+<td>reactive only: no static obstacles in ORCA, no deadlock resolution, no optimality</td>
+</tr>
+<tr>
+<td>multi robot, global (MAPF)</td>
+<td>none</td>
+<td>the thing to add</td>
+</tr>
+<tr>
+<td>task allocation (which robot goes where)</td>
+<td>none</td>
+<td>a routing (VRP) problem, the layer above MAPF</td>
+</tr>
+</tbody>
+</table>
+<h2>Where each tool fits</h2>
+<pre><code> tasks ──► [task allocation: VRP]   ──► goals per robot ──► [MAPF: collision-free paths in space-time] ──► [execution: tracking + local avoidance]
+            OR-Tools routing, cuOpt       ▲                     PP / CBS / LaCAM / CP-SAT (OR-Tools)          ADG / TPG, ORCA, CBF, MPC
+                                          └─ ir-sim single-robot A* = the low level of PP and CBS
+</code></pre>
+<ul>
+<li><strong>cuOpt</strong> (NVIDIA, Apache-2.0, open source since 2025): GPU solver for routing (TSP, VRP, pickup and delivery), LP and MILP (beta).
+  It has <strong>no notion of time-space conflicts between robots</strong>: it does not plan collision-free paths. Its place is task
+  allocation. Its MILP could hold a time-expanded MAPF model, but that is a SAT-like 0-1 problem where GPU primal
+  heuristics have no known advantage, and the MILP is beta.</li>
+<li><strong>OR-Tools</strong> (Google, Apache-2.0, CPU): CP-SAT, the routing library, min-cost flow, assignment. CP-SAT solves MAPF
+  exactly through a time-expanded network (the approach of the SAT/ILP MAPF literature: Surynek's MDD-SAT, Yu &amp; LaValle's
+  ILP). Its routing library does task allocation, like cuOpt.</li>
+<li><strong>Dedicated MAPF solvers</strong> (LaCAM*, PIBT, EECBS, MAPF-LNS2) are faster than any general solver by orders of magnitude
+  at scale. A general solver is a reference for optimality, not the production planner.</li>
+</ul>
+<h2>6. Proof of concept (level A: synthetic warehouse, exact answers known)</h2>
+<p>Map: 21 × 13 cells of 1 m, shelf rows one cell high with 1 m aisles and one cross aisle (193 free cells). Omni robots, radius
+0.3 m. World <code>collision_mode: unobstructed</code>, so collisions are counted, not prevented. Timings on w1 (i7-8700K, 8 CP-SAT workers).</p>
+<pre><code>python mapf_eval.py single                         # stage 1
+python mapf_eval.py multi --n 8 --seeds 0 1 2      # stage 2, in ir-sim
+python scale_plan.py 16,24,32,48                   # planning only
+python task_alloc.py ortools|cuopt --tasks 60 --cap 60   # cuopt needs ~/.venv-robot
+</code></pre>
+<h3>Stage 1: one robot, ir-sim A* (corner to corner, 20 m × 12 m)</h3>
+<table>
+<thead>
+<tr>
+<th>A* moves</th>
+<th>path</th>
+<th>contacts with shelves</th>
+<th>arrived</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>8-connected (as shipped)</td>
+<td>28.5 m</td>
+<td><strong>4</strong> (diagonals cut shelf corners)</td>
+<td>yes, 33.5 s</td>
+</tr>
+<tr>
+<td>4-connected (<code>AStar4</code> subclass)</td>
+<td>32.0 m</td>
+<td>0</td>
+<td>yes, 37.6 s</td>
+</tr>
+</tbody>
+</table>
+<p>The grid used by every multi-robot method below is read from this planner (<code>check_node</code>), so all methods see the
+same free cells.</p>
+<h3>Stage 2: 8 robots in ir-sim, 3 random instances</h3>
+<table>
+<thead>
+<tr>
+<th>method</th>
+<th>clean runs (all arrive, 0 contacts)</th>
+<th>robot–robot contacts</th>
+<th>shelf contacts</th>
+<th>plan time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ir-sim A* per robot, no coordination</td>
+<td>1/3</td>
+<td>8, 2, 0</td>
+<td>0</td>
+<td>0.1–0.3 s</td>
+</tr>
+<tr>
+<td>ir-sim A* + ORCA (ir-sim's multi-robot method)</td>
+<td>1/3</td>
+<td>0</td>
+<td>4, 3, 0</td>
+<td>0.1–0.3 s</td>
+</tr>
+<tr>
+<td>prioritized planning (A* + time + reservations)</td>
+<td><strong>3/3</strong></td>
+<td>0</td>
+<td>0</td>
+<td>10–15 ms</td>
+</tr>
+<tr>
+<td>CP-SAT (OR-Tools), time-expanded</td>
+<td><strong>3/3</strong></td>
+<td>0</td>
+<td>0</td>
+<td>2.7–27 s</td>
+</tr>
+</tbody>
+</table>
+<p>Sum of travel times (s), PP vs CP-SAT: 134 vs 128, 84 vs 85, 96 vs 96. CP-SAT minimises the sum of costs at the smallest
+makespan, so it can be one step worse on that sum (seed 1) while finishing 2 s sooner.</p>
+<h3>Planning only, more robots (3 instances each, CP-SAT limit 60 s)</h3>
+<table>
+<thead>
+<tr>
+<th>robots</th>
+<th>PP solved</th>
+<th>PP time</th>
+<th>CP-SAT solved</th>
+<th>CP-SAT proved optimal</th>
+<th>CP-SAT time</th>
+<th>sum of costs, PP / CP-SAT</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>16</td>
+<td>3/3</td>
+<td>0.02–0.03 s</td>
+<td>3/3</td>
+<td>3/3</td>
+<td>12–21 s</td>
+<td>296/235, 242/224, 223/194</td>
+</tr>
+<tr>
+<td>24</td>
+<td>3/3</td>
+<td>0.03 s</td>
+<td>3/3</td>
+<td>3/3</td>
+<td>14–21 s</td>
+<td>357/324, 444/380, 360/341</td>
+</tr>
+<tr>
+<td>32</td>
+<td><strong>0/3</strong></td>
+<td>0.04–1.4 s</td>
+<td>3/3</td>
+<td>1/3</td>
+<td>38–62 s</td>
+<td>–/516, –/498 (bound 493), –/559 (bound 550)</td>
+</tr>
+<tr>
+<td>48</td>
+<td><strong>0/3</strong></td>
+<td>0.05–1.2 s</td>
+<td>3/3</td>
+<td>0/3</td>
+<td>62–63 s (limit)</td>
+<td>–/908 (bound 668), –/901 (653), –/951 (798)</td>
+</tr>
+</tbody>
+</table>
+<p>At 48 robots CP-SAT returns a plan with no conflicts at the time limit, but 16–39 % above its lower bound: the general
+solver is near its practical limit on this 193-cell map.</p>
+<p>PP is fast but incomplete: it fails once the map is crowded (32 robots on 193 cells). CP-SAT always found a plan and
+proves optimality up to about 24 robots here, but it is 1000× slower and its model grows with cells × agents × makespan.</p>
+<h3>Task allocation: OR-Tools routing vs cuOpt (8 robots on the bottom row, pick cells at random, grid distances)</h3>
+<table>
+<thead>
+<tr>
+<th>tasks</th>
+<th>max route per robot</th>
+<th>OR-Tools (CPU, GLS, 5 s)</th>
+<th>cuOpt (GPU RTX 3070, 5 s)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>57</td>
+<td>none</td>
+<td>total 138, but one robot does all</td>
+<td>total 134, one robot does all</td>
+</tr>
+<tr>
+<td>57</td>
+<td>60</td>
+<td>total 172</td>
+<td><strong>total 162</strong></td>
+</tr>
+<tr>
+<td>57</td>
+<td>40</td>
+<td>no solution</td>
+<td>status 1 (fail), and it <strong>returned routes over the cap</strong></td>
+</tr>
+<tr>
+<td>142</td>
+<td>50</td>
+<td>no solution in 5 s</td>
+<td><strong>total 306</strong>, feasible</td>
+</tr>
+</tbody>
+</table>
+<p>Total distance alone gives everything to one robot: a balancing constraint or objective is required. Always check cuOpt's
+status. CP-SAT benchmarks were running at the same time, so the CPU timings are slightly pessimistic. cuOpt's wall time
+includes about 3 s of CUDA start-up.</p>
+<h2>4. Survey</h2>
+<h3>Single-robot planning</h3>
+<table>
+<thead>
+<tr>
+<th>method</th>
+<th>idea</th>
+<th>ir-sim</th>
+<th>project or code</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A* (Hart, Nilsson, Raphael 1968)</td>
+<td>best-first search with an admissible heuristic</td>
+<td>yes</td>
+<td>PythonRobotics</td>
+</tr>
+<tr>
+<td>JPS (Harabor and Grastien, AAAI 2011)</td>
+<td>prunes symmetric grid paths</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td>Theta*, Lazy Theta* (Nash et al. 2007/2010)</td>
+<td>any-angle paths on grids</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td>Hybrid A* (Dolgov et al. 2010)</td>
+<td>search over (x, y, θ) with car motion primitives</td>
+<td>no</td>
+<td>Nav2 Smac Hybrid-A*</td>
+</tr>
+<tr>
+<td>State lattice (Pivtoraiko and Kelly 2009)</td>
+<td>precomputed feasible motion primitives</td>
+<td>no</td>
+<td>Nav2 Smac Lattice</td>
+</tr>
+<tr>
+<td>PRM (Kavraki et al. 1996), RRT (LaValle 1998)</td>
+<td>sampling-based roadmap or tree</td>
+<td>yes</td>
+<td>OMPL</td>
+</tr>
+<tr>
+<td>RRT*, PRM* (Karaman and Frazzoli 2011)</td>
+<td>asymptotically optimal sampling</td>
+<td>RRT* yes</td>
+<td>OMPL</td>
+</tr>
+<tr>
+<td>Informed RRT* (Gammell et al. 2014), BIT*</td>
+<td>sampling focused on an ellipse around the best path</td>
+<td>Informed RRT* yes</td>
+<td>OMPL</td>
+</tr>
+</tbody>
+</table>
+<p>Projects: OMPL (sampling planners), Nav2 (ROS 2: NavFn, Smac 2D, Hybrid-A* and Lattice planners), PythonRobotics
+(the source of ir-sim's grid planners).</p>
+<h3>Multi-robot planning (MAPF and around it)</h3>
+<table>
+<thead>
+<tr>
+<th>family</th>
+<th>method</th>
+<th>complete / optimal</th>
+<th>scale (literature)</th>
+<th>code</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>decoupled</td>
+<td>prioritized planning (Erdmann and Lozano-Pérez 1987; Silver's cooperative A* 2005)</td>
+<td>no / no</td>
+<td>large, but fails in dense maps</td>
+<td>here (<code>mapf_core.py</code>)</td>
+</tr>
+<tr>
+<td>search, optimal</td>
+<td>CBS (Sharon et al. 2015), ICBS, CBSH2-RTC</td>
+<td>yes / yes</td>
+<td>tens to ~100</td>
+<td>Jiaoyang Li's GitHub, libMultiRobotPlanning (Hönig)</td>
+</tr>
+<tr>
+<td>search, bounded</td>
+<td>ECBS (Barer et al. 2014), EECBS (Li et al. AAAI 2021)</td>
+<td>yes / bounded</td>
+<td>hundreds</td>
+<td>EECBS (C++)</td>
+</tr>
+<tr>
+<td>rule or one-step</td>
+<td>PIBT (Okumura et al. 2019/2022)</td>
+<td>for some instances / no</td>
+<td>thousands, milliseconds</td>
+<td>pypibt</td>
+</tr>
+<tr>
+<td>configuration search</td>
+<td>LaCAM (AAAI 2023), LaCAM* (IJCAI 2023), engineered LaCAM* (AAMAS 2024)</td>
+<td>yes / eventually optimal</td>
+<td>thousands of agents in about a second</td>
+<td>lacam3 (C++, Python binding since 2025)</td>
+</tr>
+<tr>
+<td>large neighbourhood search</td>
+<td>MAPF-LNS (Li et al. 2021), MAPF-LNS2 (AAAI 2022)</td>
+<td>no / anytime</td>
+<td>hundreds to thousands</td>
+<td>MAPF-LNS2 (C++)</td>
+</tr>
+<tr>
+<td>reduction to SAT, ILP or CP</td>
+<td>MDD-SAT (Surynek et al. 2016), ILP on multi-commodity flow (Yu and LaValle 2016), BCP (Lam et al.)</td>
+<td>yes / yes</td>
+<td>tens to ~100</td>
+<td><strong>here: OR-Tools CP-SAT</strong></td>
+</tr>
+<tr>
+<td>task + path</td>
+<td>CBS-TA (Hönig et al. 2018), MAPD (Ma et al. 2017)</td>
+<td></td>
+<td></td>
+<td>libMultiRobotPlanning</td>
+</tr>
+<tr>
+<td>continuous time</td>
+<td>CCBS (Andreychuk et al. 2019/2022)</td>
+<td>yes / yes</td>
+<td>tens</td>
+<td>CCBS (C++)</td>
+</tr>
+<tr>
+<td>execution on robots</td>
+<td>ADG (Hönig et al. RA-L 2019), switchable ADG (Berndt et al.), TPG; WinkTPG (2025), SMART testbed (2025)</td>
+<td></td>
+<td>thousands in simulation</td>
+<td>SMART</td>
+</tr>
+<tr>
+<td>reactive</td>
+<td>ORCA (van den Berg et al. 2011), CBF</td>
+<td>no / no</td>
+<td></td>
+<td>in ir-sim</td>
+</tr>
+<tr>
+<td>learning</td>
+<td>PRIMAL, SCRIMP, MAPF-GPT; POGEMA benchmark (2024)</td>
+<td>no / no</td>
+<td>thousands</td>
+<td>POGEMA</td>
+</tr>
+<tr>
+<td>GPU</td>
+<td>GPU time-space A* inside CBS (GACBS), the <code>cuplan</code> package (young)</td>
+<td></td>
+<td></td>
+<td>not mature</td>
+</tr>
+</tbody>
+</table>
+<p>Survey: "Where Paths Collide" (arXiv 2505.19219, 2025). Benchmarks: the MovingAI MAPF benchmark and "Tracking Progress in
+MAPF" (arXiv 2305.08446).</p>
+<h3>Why nobody uses cuOpt for MAPF</h3>
+<p>cuOpt solves routing on a cost matrix. It has no time-expanded or conflict model, so it cannot express "two robots may not
+be in one cell at one time". The GPU work in MAPF is in low-level searches (GACBS) and learned policies, not in general
+solvers. Search-based solvers already handle 1000+ agents in seconds on a CPU. The real bottleneck is executing the plan on
+real robots, which the ADG/TPG line addresses.</p>
+<h2>Recommendation (to be turned into the plan, gate 5)</h2>
+<ol>
+<li><strong>Path layer:</strong> port or bind a dedicated solver: <strong>LaCAM*</strong> (lacam3 Python binding) for scale, and <strong>PP/PIBT</strong> in
+   Python as the cheap baseline. Keep <strong>CP-SAT</strong> as the optimal reference for small instances (≤ 24 robots here), to measure
+   the suboptimality of the others. cuOpt is not a path planner.</li>
+<li><strong>Allocation layer:</strong> <strong>cuOpt or OR-Tools routing</strong> for task allocation, with a route-length cap or a balancing
+   objective. cuOpt was better on the larger capped case here. OR-Tools needs no GPU.</li>
+<li><strong>Execution layer:</strong> an <strong>ADG</strong> between the plan and the controllers, instead of time-indexed tracking. Run ORCA/CBF
+   only as a safety layer, with shelves added as ORCA obstacles: ORCA without static obstacles pushed robots into shelves.</li>
+<li><strong>ir-sim:</strong> use 4-connected A*, or inflate cells by the robot radius, before using it as the low level.</li>
+</ol>
+<p>Next stages: freeze the benchmark (maps from MovingAI plus this warehouse; 8–200 robots; success, sum of costs, makespan,
+plan time, contacts in ir-sim; 25 instances per point), then level B/C tests with diff-drive robots and timing noise.</p>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/reports/case_file.md">docs/reports/case_file.md</a></footer>
+</body></html>

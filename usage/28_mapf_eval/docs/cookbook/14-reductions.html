@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>14. Reductions: ILP, SAT, constraint programming</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>14. Reductions: ILP, SAT, constraint programming</h1>
+<p><em>Level: advanced. Needs: chapters 11, 13, integer programming basics. Project: <code>plan_cpsat</code> in
+<a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_core.py"><code>mapf_core.py</code></a>, <a href="https://github.com/waxz/path-planner-dev/blob/main/README.md">README.md</a>, <a href="../reports/reproduction.html">reproduction.md</a>.</em></p>
+<h2>The time-expanded graph</h2>
+<p>Copy the graph $T+1$ times, one layer per time step. Agent $i$'s path is a unit flow from $(s_i,0)$ to $(g_i,T)$ along
+edges $(u,t)\to(v,t+1)$ with $v\in N(u)\cup\{u\}$. MAPF with makespan at most $T$ becomes a <strong>multi-commodity flow</strong>
+with integrality (Yu and LaValle 2016).</p>
+<h2>The model we use (CP-SAT)</h2>
+<p>Booleans $x_{i,t,v}$ (agent $i$ at $v$ at $t$) and $y_{i,t,u,v}$ (moves $u\to v$ between $t$ and $t+1$, with $u=v$ a
+wait):</p>
+<p>$$\begin{aligned}
+&amp;\textstyle\sum_{v\in N^+(u)}y_{i,t,u,v}=x_{i,t,u},\qquad \sum_{u\in N^-(v)}y_{i,t-1,u,v}=x_{i,t,v} &amp;&amp;\text{flow}\\
+&amp;x_{i,0,s_i}=1,\qquad x_{i,T,g_i}=1 &amp;&amp;\text{ends}\\
+&amp;\textstyle\sum_i x_{i,t,v}\le1 &amp;&amp;\text{vertex conflicts}\\
+&amp;\textstyle\sum_i\big(y_{i,t,u,v}+y_{i,t,v,u}\big)\le1\quad(u\neq v) &amp;&amp;\text{swap conflicts}
+\end{aligned}$$</p>
+<p>For the sum of costs, add $\text{done}_{i,t}$: true when $i$ is at its goal from $t$ on, with
+$\text{done}_{i,t}\Rightarrow x_{i,t,g_i}$, $\text{done}_{i,t}\Rightarrow\text{done}_{i,t+1}$, and
+$x_{i,t,g_i}\wedge\text{done}_{i,t+1}\Rightarrow\text{done}_{i,t}$. Minimise $\sum_{i,t}(1-\text{done}_{i,t})$.</p>
+<p><strong>Pruning</strong> makes it practical: create $x_{i,t,v}$ only if $d(s_i,v)\le t$ and $d(v,g_i)\le T-t$. These are
+<strong>MDD</strong>-style reachability bounds (multi-value decision diagrams, Sharon et al. 2013), the same trick as in
+MDD-SAT (Surynek et al. 2016).</p>
+<h2>What we measured</h2>
+<p>On our warehouse (193 free cells), CP-SAT with 8 workers and a 60 s limit, against our Python PP
+(<a href="https://github.com/waxz/path-planner-dev/blob/main/README.md">README.md</a>):</p>
+<table>
+<thead>
+<tr>
+<th>robots</th>
+<th>PP solved</th>
+<th>CP-SAT solved</th>
+<th>CP-SAT proved optimal</th>
+<th>CP-SAT time</th>
+<th>SoC, PP / CP-SAT</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>16</td>
+<td>3/3</td>
+<td>3/3</td>
+<td>3/3</td>
+<td>12–21 s</td>
+<td>296/235, 242/224, 223/194</td>
+</tr>
+<tr>
+<td>24</td>
+<td>3/3</td>
+<td>3/3</td>
+<td>3/3</td>
+<td>14–21 s</td>
+<td>357/324, 444/380, 360/341</td>
+</tr>
+<tr>
+<td>32</td>
+<td>0/3</td>
+<td>3/3</td>
+<td>1/3</td>
+<td>38–62 s</td>
+<td>–/516, –/498, –/559</td>
+</tr>
+<tr>
+<td>48</td>
+<td>0/3</td>
+<td>3/3</td>
+<td>0/3</td>
+<td>62–63 s</td>
+<td>–/908, –/901, –/951 (bounds 668, 653, 798)</td>
+</tr>
+</tbody>
+</table>
+<p>Two lessons came from it.</p>
+<p><strong>"Optimal" for which problem.</strong> The model is solved for the smallest feasible $T$ first, and "optimal" was reported at
+that $T$. That is the <em>minimum sum of costs among minimum-makespan plans</em>, not the minimum sum of costs
+(chapter 11). The exact demo found such gaps on 13 of 332 tiny instances. On our warehouse, LNS refinement later found plans below two of CP-SAT's "proved
+optima" (368 against 380, 514 against 516) by using a longer makespan (chapter 15). A true SoC optimum needs a
+$T$ large enough to contain it. The standard bound is $T\le\max_i d_i+\text{(SoC of a known solution)}-\text{LB}$:
+no agent can be delayed by more than the total delay of a known solution.</p>
+<p><strong>Time limits that are not limits.</strong> CP-SAT's 60 s limit covers the search, not the model building. Our runs took up to
+77–87 s (<a href="../reports/reproduction.html">reproduction.md</a>). When you compare solvers under a time limit, time the whole call.</p>
+<h2>SAT, ILP or CP?</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>strength</th>
+<th>weakness</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SAT (MDD-SAT, Surynek)</td>
+<td>makespan-optimal; very fast propagation; incremental over $T$</td>
+<td>SoC needs cardinality constraints</td>
+</tr>
+<tr>
+<td>ILP / multi-commodity flow</td>
+<td>LP relaxation gives lower bounds</td>
+<td>large models; weak relaxation without cuts</td>
+</tr>
+<tr>
+<td>BCP (branch-and-cut-and-price, Lam et al. 2019)</td>
+<td>column generation over paths, strong cuts</td>
+<td>complex; state of the art for proven SoC optima on dense small maps</td>
+</tr>
+<tr>
+<td>CP-SAT (OR-Tools)</td>
+<td>SAT search + LP + presolve; easy to model</td>
+<td>memory grows as agents × cells × $T$</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Where GPU solvers fit.</strong> NVIDIA cuOpt solves LP and (beta) MILP on GPUs, and vehicle routing. A time-expanded MAPF
+model is a hard 0-1 feasibility problem. GPU primal heuristics have no known advantage there, so cuOpt's place is
+task allocation (chapter 16), not path finding.</p>
+<h2>Exercises</h2>
+<ol>
+<li>Show that the flow constraints with vertex constraints, but without swap constraints, allow two agents to pass
+   through each other.</li>
+<li>Prove the makespan bound for SoC optimality stated above.</li>
+<li>Write the SoL objective instead of SoC. Which variables can you drop?</li>
+</ol>
+<h2>Mirror</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>project code</td>
+<td><code>plan_cpsat</code> in <a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_core.py"><code>mapf_core.py</code></a></td>
+</tr>
+<tr>
+<td>experiment</td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/scale_plan.py"><code>scale_plan.py</code></a>, <a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_vs_lacam3.py"><code>mapf_vs_lacam3.py</code></a></td>
+</tr>
+<tr>
+<td>what it taught us</td>
+<td>makespan-first is not SoC-optimal; time the whole solver call</td>
+</tr>
+<tr>
+<td>open</td>
+<td>the makespan bound for true SoC optimality in <code>plan_cpsat</code></td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/14-reductions.md">docs/cookbook/14-reductions.md</a></footer>
+</body></html>

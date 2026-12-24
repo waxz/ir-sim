@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>16. Who goes where: task allocation</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>16. Who goes where: task allocation</h1>
+<p><em>Level: intermediate +. Needs: chapter 11, linear programming basics. Code: <a href="code/ch16_assignment.py"><code>code/ch16_assignment.py</code></a>;
+project: <a href="https://github.com/waxz/path-planner-dev/blob/main/task_alloc.py"><code>task_alloc.py</code></a>.</em></p>
+<h2>The layer above path finding</h2>
+<p>MAPF assumes each robot already has a goal. In a warehouse there are $n$ robots and $m$ tasks, and someone decides who
+does what, in which order. That is an assignment or a routing problem, and its cost matrix comes from the path layer:
+$C_{ij}$ is robot $i$'s travel distance to task $j$, from a BFS or A*.</p>
+<pre><code> tasks ──► allocation (assignment, VRP) ──► a goal sequence per robot ──► MAPF ──► execution
+</code></pre>
+<h2>One task per robot: assignment</h2>
+<p>Minimise $\sum_i C_{i\sigma(i)}$ over permutations $\sigma$. The LP relaxation of the assignment polytope has integral
+vertices (Birkhoff–von Neumann), and the <strong>Hungarian algorithm</strong> (Kuhn 1955, Munkres 1957) solves it in
+$O(n^3)$. For the <strong>bottleneck</strong> version, which minimises the longest trip, binary-search a threshold and test for a
+perfect matching.</p>
+<p>From the demo: 10 robots, 10 goals, 200 random instances, Euclidean costs.</p>
+<table>
+<thead>
+<tr>
+<th>method</th>
+<th>mean sum of distances</th>
+<th>mean longest trip</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>greedy (cheapest pair first)</td>
+<td>57.6</td>
+<td>16.6</td>
+</tr>
+<tr>
+<td>Hungarian (min sum)</td>
+<td>51.7</td>
+<td>11.3</td>
+</tr>
+<tr>
+<td>bottleneck (min max), then min sum</td>
+<td>54.6</td>
+<td>9.2</td>
+</tr>
+</tbody>
+</table>
+<p>Greedy is worse on both. Min-sum and min-max disagree: the choice is the objective, a decision about the operation,
+not about the algorithm. <strong>Anonymous MAPF</strong>, where any robot may take any goal, is solved optimally for makespan by
+max-flow on the time-expanded graph (Yu and LaValle 2013). It is easier than labelled MAPF.</p>
+<h2>Many tasks per robot: vehicle routing</h2>
+<p>Each robot gets an ordered list of tasks. That is the vehicle routing problem (VRP), NP-hard and the home of
+OR-Tools' routing library and NVIDIA's cuOpt. From our comparison: 8 robots on the bottom row of the warehouse, pick
+cells at random, grid distances, 5 s per solver (<a href="https://github.com/waxz/path-planner-dev/blob/main/README.md">README.md</a>).</p>
+<table>
+<thead>
+<tr>
+<th>tasks</th>
+<th>longest route allowed</th>
+<th>OR-Tools (CPU, guided local search)</th>
+<th>cuOpt (GPU, RTX 3070)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>57</td>
+<td>none</td>
+<td>total 138, one robot does all</td>
+<td>total 134, one robot does all</td>
+</tr>
+<tr>
+<td>57</td>
+<td>60</td>
+<td>total 172</td>
+<td>total 162</td>
+</tr>
+<tr>
+<td>57</td>
+<td>40</td>
+<td>no solution</td>
+<td>status "fail", <strong>routes returned anyway, over the cap</strong></td>
+</tr>
+<tr>
+<td>142</td>
+<td>50</td>
+<td>no solution in 5 s</td>
+<td>total 306, feasible</td>
+</tr>
+</tbody>
+</table>
+<p>Three lessons:
+1. <strong>Total distance alone gives every task to one robot.</strong> The robots start side by side on one row, and one tour
+   that visits every task is cheaper than eight separate tours. Use a route-length cap, or minimise the longest route.
+2. <strong>Check the solver's status.</strong> cuOpt returned a plan that broke the cap, with status 1 = fail. Code that reads
+   only the routes executes an infeasible plan.
+3. <strong>The GPU solver was better on the harder capped instances</strong>, and needed about 3 s of CUDA start-up included in
+   its time.</p>
+<h2>Allocation and paths together</h2>
+<table>
+<thead>
+<tr>
+<th>approach</th>
+<th>idea</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>sequential</td>
+<td>allocate on distances that ignore other robots, then MAPF; simple, the standard</td>
+</tr>
+<tr>
+<td>CBS-TA (Hönig et al. 2018)</td>
+<td>CBS whose root enumerates assignments lazily: optimal for assignment + paths</td>
+</tr>
+<tr>
+<td>MAPD, lifelong MAPF (Ma et al. 2017)</td>
+<td>tasks arrive over time; robots get a new goal on arrival</td>
+</tr>
+<tr>
+<td>RHCR (Li et al. 2021)</td>
+<td>rolling-horizon collision resolution: resolve conflicts only for the next $w$ steps, replan every $h$</td>
+</tr>
+<tr>
+<td>auctions, consensus-based bundle algorithm (CBBA, Choi et al. 2009)</td>
+<td>decentralised allocation by bidding</td>
+</tr>
+</tbody>
+</table>
+<h2>Exercises</h2>
+<ol>
+<li>Show that the assignment LP has integral optimal vertices.</li>
+<li>Our bottleneck routine breaks ties by the smallest sum. Why is that a lexicographic optimum, and why does it
+   matter?</li>
+<li>Design the cost matrix for a warehouse where robots must return to a charger after each task.</li>
+</ol>
+<h2>Mirror</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>project code</td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/task_alloc.py"><code>task_alloc.py</code></a> (OR-Tools and cuOpt on the same instance)</td>
+</tr>
+<tr>
+<td>experiment</td>
+<td><a href="code/ch16_assignment.py"><code>code/ch16_assignment.py</code></a>; the comparison above (<a href="https://github.com/waxz/path-planner-dev/blob/main/README.md">README.md</a>)</td>
+</tr>
+<tr>
+<td>what it taught us</td>
+<td>total distance concentrates all work on one robot; cuOpt's status must be checked</td>
+</tr>
+<tr>
+<td>open</td>
+<td>lifelong allocation with RHCR in ir-sim</td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/16-task-allocation.md">docs/cookbook/16-task-allocation.md</a></footer>
+</body></html>

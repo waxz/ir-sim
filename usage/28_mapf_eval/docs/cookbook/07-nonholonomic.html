@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>7. Cars and dynamics: nonholonomic and kinodynamic planning</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>7. Cars and dynamics: nonholonomic and kinodynamic planning</h1>
+<p><em>Level: advanced. Needs: chapters 2, 4, 6, ordinary differential equations. Code: <a href="code/ch02_models.py"><code>code/ch02_models.py</code></a>
+(Dubins).</em></p>
+<h2>Can a car reach every pose?</h2>
+<p>The unicycle $\dot q=g_1(q)v+g_2(q)\omega$, with $g_1=(\cos\theta,\sin\theta,0)$ and $g_2=(0,0,1)$, can move along
+$g_1$ and $g_2$ only. Their <strong>Lie bracket</strong></p>
+<p>$$[g_1,g_2]=\frac{\partial g_2}{\partial q}g_1-\frac{\partial g_1}{\partial q}g_2=(\sin\theta,\,-\cos\theta,\,0)$$</p>
+<p>is the sideways direction. Alternating small forward-turn-backward-turn motions moves the robot along it: that is
+parallel parking. The <strong>Chow–Rashevskii theorem</strong>: if the vector fields and their iterated brackets span the tangent
+space everywhere, every configuration is reachable (small-time locally controllable for systems that can reverse).
+Here $g_1,g_2,[g_1,g_2]$ span $\mathbb R^3$, so the unicycle reaches every pose, and the nonholonomic constraint costs
+path length, not reachability.</p>
+<p><strong>Consequence for planning.</strong> A path that is collision-free for a point robot can be turned into a feasible path for
+a reversing car, with the same topology and arbitrarily close to it (Laumond, Jacobs, Taïx and Murray 1994). A car that cannot reverse has no
+such guarantee.</p>
+<h2>Shortest paths with a minimum turning radius</h2>
+<p><strong>Dubins (1957):</strong> forward only, curvature at most $1/\rho$. Every shortest path is one of six words, CSC or CCC
+(C = arc of radius $\rho$, S = straight): LSL, RSR, LSR, RSL, RLR, LRL. With the start and goal transformed so that the
+goal lies on the $x$-axis at distance $D\rho$, and headings $\alpha,\beta$, each word's three lengths $(t,p,q)$ have a
+closed form, for example</p>
+<p>$$\text{LSL:}\quad p=\sqrt{2+D^2-2\cos(\alpha-\beta)+2D(\sin\alpha-\sin\beta)},\qquad
+t=\big(-\alpha+\operatorname{atan2}(\cos\beta-\cos\alpha,\ D+\sin\alpha-\sin\beta)\big)\bmod 2\pi .$$</p>
+<p>Compute all feasible words and take the shortest. The demo integrates the result with the exact arc step of chapter
+2 and reaches the goal pose within $5\times10^{-12}$ on 300 random queries. A sign error in one word (LRL) was
+caught by exactly that check.</p>
+<p><strong>Reeds and Shepp (1990):</strong> forward and backward. 48 words in 9 families, with cusps. The shortest path is never
+longer than Dubins'.</p>
+<p>These lengths are also excellent <strong>heuristics</strong> for car planners: admissible, and much tighter than Euclidean
+distance near the goal.</p>
+<h2>Hybrid A*</h2>
+<p>Grid A* on $(x,y,\theta)$ cells, but each node stores a <em>continuous</em> pose (Dolgov et al. 2010, the planner of
+Stanford's car in the DARPA Urban Challenge):
+- expand with a few motion primitives (arcs left, straight, right; forward and backward);
+- a node's cell is where its continuous pose falls; keep one pose per cell;
+- heuristic: max(Reeds–Shepp length ignoring obstacles, 2-D grid distance ignoring kinematics);
+- every so often try an <strong>analytic expansion</strong>, the Reeds–Shepp path to the goal, and accept it if it is free.</p>
+<p>Not complete or optimal in the strict sense (it prunes continuous states by cell), but it is the workhorse of car
+parking. Nav2's Smac Hybrid-A* is a production version.</p>
+<h2>State lattices</h2>
+<p>Precompute a set of feasible motion primitives that start and end exactly on lattice states
+(Pivtoraiko and Kelly 2009). Then search with A*. This gives resolution completeness and optimality <em>within the
+lattice</em>, and handles any kinematic model the primitives were computed for.</p>
+<h2>Kinodynamic planning</h2>
+<p>With dynamics, the state includes velocity: $x=(q,\dot q)$, $\dot x=f(x,u)$, $u\in U$. A straight line in state space
+is usually not a trajectory. Methods:</p>
+<table>
+<thead>
+<tr>
+<th>method</th>
+<th>idea</th>
+<th>limits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>kinodynamic RRT (LaValle and Kuffner 2001)</td>
+<td>extend by random controls held for a time</td>
+<td>slow convergence; nearest-neighbour in state space is a poor distance</td>
+</tr>
+<tr>
+<td>steering-function RRT* (Webb and van den Berg 2013)</td>
+<td>optimal two-point boundary solution for linear systems</td>
+<td>needs a solvable boundary value problem</td>
+</tr>
+<tr>
+<td>lattice with dynamic primitives</td>
+<td>precomputed feasible trajectories</td>
+<td>memory; fixed discretisation</td>
+</tr>
+<tr>
+<td>optimisation (chapter 8)</td>
+<td>trajectory as decision variables</td>
+<td>local minima</td>
+</tr>
+</tbody>
+</table>
+<h2>Exercises</h2>
+<ol>
+<li>Compute $[g_1,[g_1,g_2]]$ for the unicycle. Is it needed for controllability?</li>
+<li>Why is the Dubins length a better heuristic than the Euclidean distance for a car arriving at a parking pose?</li>
+<li>Hybrid A* keeps one continuous pose per cell. Construct a case where this loses the only feasible path.</li>
+</ol>
+<h2>Mirror</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>project code</td>
+<td>none yet (ir-sim has <code>acker</code> kinematics; our planners assume a disc that can turn on the spot)</td>
+</tr>
+<tr>
+<td>experiment</td>
+<td><a href="code/ch02_models.py"><code>code/ch02_models.py</code></a> (Dubins words, end-pose check)</td>
+</tr>
+<tr>
+<td>what it taught us</td>
+<td>integrate a closed-form path to test it; the LRL sign error passed every "it looks right" test</td>
+</tr>
+<tr>
+<td>open</td>
+<td>Hybrid A* on the C++ grid core for the <code>acker</code> robots of ir-sim</td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/07-nonholonomic.md">docs/cookbook/07-nonholonomic.md</a></footer>
+</body></html>

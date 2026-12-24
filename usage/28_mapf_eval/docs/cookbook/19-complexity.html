@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>19. Complexity and guarantees</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>19. Complexity and guarantees</h1>
+<p><em>Level: PhD. Needs: chapters 1, 4, 6, 11; computational complexity basics.</em></p>
+<h2>How hard is motion planning?</h2>
+<table>
+<thead>
+<tr>
+<th>problem</th>
+<th>complexity</th>
+<th>reference</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>shortest path in a graph</td>
+<td>polynomial ($O(E+V\log V)$)</td>
+<td>Dijkstra 1959</td>
+</tr>
+<tr>
+<td>point robot among polygons, shortest path in 2-D</td>
+<td>polynomial (visibility graph, $O(n^2\log n)$; $O(n\log n)$ by continuous Dijkstra)</td>
+<td>Lozano-Pérez and Wesley 1979; Hershberger and Suri 1999</td>
+</tr>
+<tr>
+<td>generalised mover's problem (many polyhedral parts, many DOF)</td>
+<td>PSPACE-hard</td>
+<td>Reif 1979</td>
+</tr>
+<tr>
+<td>path existence for fixed DOF, semi-algebraic obstacles</td>
+<td>polynomial in the size of the input, exponential in DOF</td>
+<td>Schwartz and Sharir 1983; Canny's roadmap 1988</td>
+</tr>
+<tr>
+<td>shortest path in 3-D among polyhedra</td>
+<td>NP-hard</td>
+<td>Canny and Reif 1987</td>
+</tr>
+<tr>
+<td>coordinated motion of many discs in a box</td>
+<td>PSPACE-hard (rectangles); NP-hard (discs)</td>
+<td>Hopcroft, Schwartz and Sharir 1984; Spirakis and Yap 1984</td>
+</tr>
+<tr>
+<td>MAPF feasibility on graphs</td>
+<td>polynomial</td>
+<td>Kornhauser, Miller and Spirakis 1984</td>
+</tr>
+<tr>
+<td>MAPF with optimal makespan or SoC</td>
+<td>NP-hard, also on planar graphs and grids</td>
+<td>Surynek 2010; Yu and LaValle 2013; Banfi et al. 2017</td>
+</tr>
+</tbody>
+</table>
+<p>The pattern: <strong>existence</strong> is often easy, <strong>optimality</strong> hard; and the number of degrees of freedom, or of agents, is
+the exponent.</p>
+<h2>Completeness notions, precisely</h2>
+<ul>
+<li><strong>Complete:</strong> terminates; returns a solution if one exists, otherwise reports failure.</li>
+<li><strong>Resolution complete:</strong> complete on a given discretisation. Refining the grid recovers solutions whose passages
+  have positive width at that resolution.</li>
+<li><strong>Probabilistically complete:</strong> $\Pr[\text{solved after }n\text{ samples}]\to1$ as $n\to\infty$, when a solution with
+  positive clearance exists. RRT's failure probability decays exponentially in $n$ for a fixed problem
+  (Kavraki et al. 1998 for PRM, with constants from the $\epsilon$-goodness of the free space).</li>
+<li><strong>Asymptotically optimal:</strong> the cost converges to the optimum almost surely (Karaman and Frazzoli 2011).</li>
+<li><strong>LaCAM's completeness</strong> (Okumura 2023): the search over configurations is exhaustive. Each configuration's
+  constraint tree enumerates all successors lazily, so on a finite graph LaCAM finds a solution if one exists and
+  otherwise reports none. Our C++ test of a pure corridor swap shows the second half: "no solution (search
+  exhausted)". <strong>Eventual optimality</strong> of LaCAM*: with the rewiring and the pruning $f\ge f_{\text{goal}}$, the
+  incumbent converges to the optimum given unbounded time.</li>
+</ul>
+<h2>Bounds you can use</h2>
+<ul>
+<li><strong>Weighted A*:</strong> cost $\le w\,d^*$ (chapter 4).</li>
+<li><strong>Focal search:</strong> cost $\le w\cdot$ the lower bound (chapter 13).</li>
+<li><strong>The MAPF lower bound</strong> $\text{LB}=\sum_i d_i(s_i)$ is cheap and often loose by tens of percent in dense instances
+  (chapter 15: random-32-32-20, 409 agents, the best plans we have are about 2× LB).</li>
+<li><strong>The clearance bound</strong> of an inflated grid: $r-0.71\Delta$ (chapter 3).</li>
+</ul>
+<h2>Where the theory is silent</h2>
+<ul>
+<li>Guarantees for <strong>execution</strong> under delay and noise, beyond ADG's order preservation (chapter 17).</li>
+<li>Sample complexity of <strong>learned</strong> planners on new map types (chapter 18).</li>
+<li>Tight lower bounds for dense MAPF instances; the gap between the best known plans and the best bounds is the open
+  question of the MAPF tracker (<a href="https://tracker.pathfinding.ai">tracker.pathfinding.ai</a>).</li>
+</ul>
+<h2>Exercises</h2>
+<ol>
+<li>Reduce 3-SAT to MAPF with makespan 3. Hint: Surynek's reduction uses gadgets for variables and clauses.</li>
+<li>Show that MAPF feasibility on a tree can be decided by counting agents in subtrees.</li>
+<li>Why does LaCAM's completeness argument need the graph to be finite? What fails on an infinite grid?</li>
+</ol>
+<h2>Mirror</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>project code</td>
+<td>the exhaustive search and the "search exhausted" result in <a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/include/irplan/mapf.hpp"><code>mapf.hpp</code></a></td>
+</tr>
+<tr>
+<td>experiment</td>
+<td><code>mapf_small</code> test in <a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/tests/test_irplan.cpp"><code>cpp/tests/test_irplan.cpp</code></a> (unsolvable corridor reported as such)</td>
+</tr>
+<tr>
+<td>what it taught us</td>
+<td>completeness is testable on tiny instances: a solver that runs until timeout on an unsolvable instance is not complete as implemented</td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/19-complexity.md">docs/cookbook/19-complexity.md</a></footer>
+</body></html>

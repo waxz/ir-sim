@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>8. Optimal paths and trajectories</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>8. Optimal paths and trajectories</h1>
+<p><em>Level: advanced. Needs: chapters 3–7, calculus of variations helps. Code: <a href="code/ch08_smoothing.py"><code>code/ch08_smoothing.py</code></a>.</em></p>
+<h2>Path, trajectory, and which one is optimal</h2>
+<p>A <strong>path</strong> $\tau:[0,1]\to\mathcal C$ is geometry. A <strong>trajectory</strong> $q(t)$ adds a time law $s(t)$, so that
+$q(t)=\tau(s(t))$. "Shortest" is a property of paths and "fastest" of trajectories. They differ: a short path with
+sharp corners forces the robot to stop at every corner.</p>
+<h2>Optimal in what sense</h2>
+<table>
+<thead>
+<tr>
+<th>cost</th>
+<th>name</th>
+<th>gives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$\int\lVert\dot q\rVert\,dt$</td>
+<td>length</td>
+<td>taut paths touching obstacles</td>
+</tr>
+<tr>
+<td>$T$</td>
+<td>minimum time</td>
+<td>bang-bang controls</td>
+</tr>
+<tr>
+<td>$\int\lVert\dddot q\rVert^2dt$</td>
+<td>minimum jerk</td>
+<td>smooth, human-like (Flash and Hogan 1985)</td>
+</tr>
+<tr>
+<td>$\int\lVert q^{(4)}\rVert^2dt$</td>
+<td>minimum snap</td>
+<td>quadrotor trajectories (Mellinger and Kumar 2011)</td>
+</tr>
+<tr>
+<td>$\int c(q)\,dt$ with $c$ rising near obstacles</td>
+<td>clearance cost</td>
+<td>paths away from obstacles</td>
+</tr>
+</tbody>
+</table>
+<p>The <strong>shortest path</strong> among polygonal obstacles in the plane runs along the <strong>visibility graph</strong>: straight segments
+between obstacle vertices (Lozano-Pérez and Wesley 1979). With a clearance requirement, it runs along arcs around the
+inflated obstacles. Any-angle grid methods and shortcuts approximate it.</p>
+<h2>Time-optimal parametrisation of a given path</h2>
+<p>Fix the path $\tau(s)$. Find the fastest $s(t)$ under limits on speed, acceleration and lateral acceleration
+$v^2\kappa\le a_{\text{lat}}$. That is a 1-D problem in the phase plane $(s,\dot s)$, solved exactly by
+<strong>time-optimal path parametrisation</strong> (TOPP: Bobrow, Dubowsky and Gibson 1985; Pham's TOPP-RA 2018). Its discrete
+form is three passes:</p>
+<ol>
+<li>a speed ceiling at every point: $v_i\le\min\{v_{\max},\sqrt{a_{\text{lat}}/\kappa_i}\}$;</li>
+<li>a forward pass: $v_i\le\sqrt{v_{i-1}^2+2a_{\max}\Delta s}$;</li>
+<li>a backward pass: $v_i\le\sqrt{v_{i+1}^2+2a_{\max}\Delta s}$.</li>
+</ol>
+<p>A sharp corner has $\kappa\to\infty$, so the robot stops there. The demo uses this to time three versions of one
+path: 1 m/s, 0.5 m/s² along the path, 0.5 m/s² lateral, robot radius 0.3 m, 0.05 m grid.</p>
+<table>
+<thead>
+<tr>
+<th>path</th>
+<th>length</th>
+<th>turning</th>
+<th>min clearance</th>
+<th>vertices</th>
+<th>drive time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A* on the inflated grid</td>
+<td>17.70 m</td>
+<td>23.6 rad</td>
+<td>0.356 m</td>
+<td>321</td>
+<td>38.7 s</td>
+</tr>
+<tr>
+<td>+ line-of-sight shortcut</td>
+<td>17.25 m</td>
+<td>3.8 rad</td>
+<td>0.356 m</td>
+<td>11</td>
+<td>29.1 s</td>
+</tr>
+<tr>
+<td>+ gradient smoothing</td>
+<td>17.02 m</td>
+<td>5.8 rad</td>
+<td>0.405 m</td>
+<td>180</td>
+<td>30.4 s</td>
+</tr>
+</tbody>
+</table>
+<p>The shortcut removes the grid's zig-zag: 25 % less time for 3 % less length. <strong>The smoothing did not make the path
+faster</strong>, although it is shorter and keeps more clearance. Its gradient on a raster distance field leaves small
+kinks, and each kink caps the speed. We expected "smooth = fast", wrote a check for it, and the check failed; four
+settings of the smoother all lost to the shortcut, and one broke the radius (<a href="21-case-studies.html">chapter 21</a>).
+<strong>Measure the objective you care about.</strong> A smoother that optimises curvature and clearance does not optimise time.</p>
+<h2>Optimising the trajectory directly</h2>
+<p>Write the trajectory as $N$ waypoints $x_{1..N}$ (or spline coefficients) and solve</p>
+<p>$$\min_x\ \underbrace{\tfrac12\sum_i\lVert x_{i+1}-2x_i+x_{i-1}\rVert^2}_{\text{smoothness}}+\lambda\sum_i c(x_i)
+\quad\text{s.t. dynamics, limits, fixed ends.}$$</p>
+<table>
+<thead>
+<tr>
+<th>method</th>
+<th>treatment of obstacles</th>
+<th>notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CHOMP (Ratliff et al. 2009)</td>
+<td>gradient of a cost from the distance field, covariant (preconditioned by the smoothness metric)</td>
+<td>our demo is a plain-gradient version</td>
+</tr>
+<tr>
+<td>STOMP (Kalakrishnan et al. 2011)</td>
+<td>sampling, no gradients</td>
+<td>noisy costs</td>
+</tr>
+<tr>
+<td>TrajOpt (Schulman et al. 2014)</td>
+<td>sequential convex programming, signed distance linearised, trust region</td>
+<td>constraints, not penalties</td>
+</tr>
+<tr>
+<td>MPC / MPCC</td>
+<td>optimise a short horizon repeatedly</td>
+<td>the bridge to control (chapter 10)</td>
+</tr>
+<tr>
+<td>Graphs of convex sets (Marcucci et al. 2023)</td>
+<td>decompose free space into convex sets; a mixed-integer program, tight convex relaxation</td>
+<td>global within the decomposition</td>
+</tr>
+</tbody>
+</table>
+<p>All are local except the last: they converge to a nearby local minimum, so they need a good initial path from search
+or sampling. <strong>The global-plus-local split of chapter 1 is a mathematical necessity, not a habit.</strong></p>
+<h2>Optimality conditions, briefly</h2>
+<p>For $\min f(x)$ s.t. $g(x)\le0$, $h(x)=0$, a regular local minimum satisfies the KKT conditions:</p>
+<p>$$\nabla f+\sum\mu_i\nabla g_i+\sum\lambda_j\nabla h_j=0,\quad \mu\ge0,\quad \mu_i g_i=0 .$$</p>
+<p>Collision avoidance makes $g$ non-convex (the outside of an obstacle is not a convex set). This is why trajectory
+optimisers depend on their start, and why convex decompositions (free-space corridors, GCS) are the current way to
+global guarantees.</p>
+<h2>Exercises</h2>
+<ol>
+<li>Show that, for a fixed path, minimum time with only $|\dot s|\le v$ and $|\ddot s|\le a$ gives a trapezoidal speed
+   profile.</li>
+<li>Replace the demo's smoother by fillets: arcs of radius $R$ at each shortcut corner, checked against the clearance.
+   Does it beat 29.1 s?</li>
+<li>Why does CHOMP precondition the gradient by the smoothness metric? What happens to waypoint spacing without it?</li>
+</ol>
+<h2>Mirror</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>project code</td>
+<td>the line-of-sight shortcut in <a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/include/irplan/astar.hpp"><code>astar.hpp</code></a>; no time parametrisation yet</td>
+</tr>
+<tr>
+<td>experiment</td>
+<td><a href="code/ch08_smoothing.py"><code>code/ch08_smoothing.py</code></a></td>
+</tr>
+<tr>
+<td>what it taught us</td>
+<td>the smoother lost to the shortcut on drive time; the claim "smooth is fast" is now a measured statement, not an assumption</td>
+</tr>
+<tr>
+<td>open</td>
+<td>fillets or clothoids on the shortcut; time parametrisation in the C++ core</td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/08-trajectories.md">docs/cookbook/08-trajectories.md</a></footer>
+</body></html>

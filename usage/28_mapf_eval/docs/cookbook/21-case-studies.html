@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>21. Case studies: what went wrong here</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>21. Case studies: what went wrong here</h1>
+<p><em>Level: all. Each case: the symptom, what we believed first, the test that settled it, the truth, and the lesson.
+All happened in this project, in its first weeks.</em></p>
+<h2>1. The planner that ignored the robot</h2>
+<ul>
+<li><strong>Symptom.</strong> ir-sim's A* and JPS produced plausible paths; driven by a simulated robot they touched obstacles 19–68
+  times per 10 runs.</li>
+<li><strong>Believed first.</strong> The follower was sloppy.</li>
+<li><strong>Test.</strong> Measure each <em>planned</em> path's clearance on a fine distance transform: 0.07 m, with a 0.2–0.5 m robot.</li>
+<li><strong>Truth.</strong> The grid check used a one-cell square, not the robot's footprint. 5 of 60 paths kept the radius.</li>
+<li><strong>Lesson.</strong> Score the plan before you score the execution. Chapter 5.</li>
+</ul>
+<h2>2. The half-cell offset</h2>
+<ul>
+<li><strong>Symptom.</strong> On MovingAI maps ir-sim's A* failed 11 of 80 solvable queries ("Open set is empty") and some paths
+  were 5.5 % too long.</li>
+<li><strong>Believed first.</strong> The map was read with the wrong axis order.</li>
+<li><strong>Test.</strong> A reference A* written to the benchmark's rules matched all 80 published lengths, so the reading was
+  right. Then we replaced ir-sim's cell check with a lookup of the node's own cell: all 5 retested failures solved,
+  the long paths optimal.</li>
+<li><strong>Truth.</strong> Nodes at cell corners, map cells from the corner: every check straddled four cells.</li>
+<li><strong>Lesson.</strong> One cell convention for the whole program. Chapter 3.</li>
+</ul>
+<h2>3. Shorter than optimal</h2>
+<ul>
+<li><strong>Symptom.</strong> After fixing case 2, some paths were <em>shorter</em> than the published optimum.</li>
+<li><strong>Believed first.</strong> A bug in our length computation.</li>
+<li><strong>Truth.</strong> ir-sim allows diagonal moves past blocked corners; MovingAI does not. Different move model, different
+  optimum, and an unsafe one for robots.</li>
+<li><strong>Lesson.</strong> "Better than optimal" means "a different problem". Chapter 4.</li>
+</ul>
+<h2>4. Seconds for a small grid</h2>
+<ul>
+<li><strong>Symptom.</strong> ir-sim's A* took 6–15 s per query on 30,000–60,000 cells.</li>
+<li><strong>Truth.</strong> A shapely polygon was built for every node check. Our flat-array A* takes milliseconds on the same grids.</li>
+<li><strong>Lesson.</strong> Profile before optimising, and the hot path is usually not the search.</li>
+</ul>
+<h2>5. JPS that was not optimal</h2>
+<ul>
+<li><strong>Symptom.</strong> JPS paths up to 14.7 % longer than MovingAI optima.</li>
+<li><strong>Truth, partly.</strong> JPS is optimal on uniform 8-grids when implemented right. The shipped one shares the cell check
+  of case 2; whether that alone explains the extra length was <strong>not isolated</strong>: we replaced the planner instead.</li>
+<li><strong>Lesson.</strong> A method's guarantee belongs to a correct implementation.</li>
+</ul>
+<h2>6. The Dubins path that ended elsewhere</h2>
+<ul>
+<li><strong>Symptom.</strong> The Dubins demo's own check failed: integrated paths ended up to 4.2 m from the goal.</li>
+<li><strong>Truth.</strong> A sign error in the last segment of the LRL word. LRL is the rarest shortest word (about 3 % of random
+  queries), so most tests never use it.</li>
+<li><strong>Lesson.</strong> Integrate a closed-form path to test it. Chapter 7.</li>
+</ul>
+<h2>7. Smooth is not fast</h2>
+<ul>
+<li><strong>Symptom.</strong> The check "the smoothed path is the fastest to drive" failed: 30.4 s against 29.1 s for the plain
+  shortcut.</li>
+<li><strong>Believed first.</strong> The smoother was under-tuned.</li>
+<li><strong>Test.</strong> Four settings; none beat the shortcut, and the most aggressive broke the radius.</li>
+<li><strong>Truth.</strong> Gradient smoothing on a raster distance field leaves small kinks, and each kink caps the speed.</li>
+<li><strong>Lesson.</strong> Measure the objective you care about. Chapter 8.</li>
+</ul>
+<h2>8. Our ORCA let two robots collide</h2>
+<ul>
+<li><strong>Symptom.</strong> In the two-agent demo the minimum distance was 0.839 m for a 1.0 m sum of radii.</li>
+<li><strong>Truth.</strong> On the cone's legs we took the constraint normal from the correction vector, which points inwards when
+  the relative velocity is already outside the cone. RVO2 always uses the leg's left normal. Fixed: 1.000 m.</li>
+<li><strong>Lesson.</strong> Compare with the reference implementation line by line when the geometry is subtle.</li>
+</ul>
+<h2>9. ORCA drove robots into shelves</h2>
+<ul>
+<li><strong>Symptom.</strong> A* paths plus ir-sim's ORCA: no robot-robot contact, but 4 and 3 shelf contacts in 2 of 3 runs.</li>
+<li><strong>Truth.</strong> ORCA was given the other robots and not the static obstacles.</li>
+<li><strong>Lesson.</strong> A reactive layer must see everything the robot can hit. Chapter 9.</li>
+</ul>
+<h2>10. The follower measured itself</h2>
+<ul>
+<li><strong>Symptom.</strong> "Safe" paths with 0.33 m clearance still produced contacts; the robot also took 43 s for a 25 m path at
+  "1 m/s".</li>
+<li><strong>Truth.</strong> The waypoint follower switched waypoints 0.3 m early and cut corners. It also scaled the speed by the
+  distance to a lookahead point only 0.15 m away. Fixed follower: 0 contacts, 27 s.</li>
+<li><strong>Lesson.</strong> Validate the measuring instrument first. Chapter 10.</li>
+</ul>
+<h2>11. 30 of 32 arrived</h2>
+<ul>
+<li><strong>Symptom.</strong> A LaCAM plan for 32 robots, executed in ir-sim: 2 robots did not arrive, no contacts.</li>
+<li><strong>Believed first.</strong> The plan was wrong.</li>
+<li><strong>Test.</strong> The plan was valid by the independent checker; its execution ended at 119.9 s.</li>
+<li><strong>Truth.</strong> The executor stopped at a fixed 120 s; the plan was 147 s long. With a limit that follows the plan's
+  length: 32/32.</li>
+<li><strong>Lesson.</strong> A time-out is a result about the harness until shown otherwise.</li>
+</ul>
+<h2>12. Ten percent worse, on a different metric</h2>
+<ul>
+<li><strong>Symptom.</strong> Our LaCAM's solution quality looked 10–15 % worse than lacam3's in vanilla mode.</li>
+<li><strong>Believed first.</strong> Missing PIBT details. We added a tie-break rule, and things got worse (case 16).</li>
+<li><strong>Test.</strong> Read lacam3's <code>get_sum_of_loss</code>: steps where an agent is not <em>resting at its goal</em>. Ours counted every step
+  until final arrival.</li>
+<li><strong>Truth.</strong> On the same metric, quality on par: SoL/LB 1.253 vs 1.230, 1.634 vs 1.674, 3.066 vs 4.124 on three
+  instances at 50, 200 and 409 agents.</li>
+<li><strong>Lesson.</strong> Same instances, same metric, same lower bound. Read the other side's metric code. Chapter 11.</li>
+</ul>
+<h2>13. The dependency graph that never moved</h2>
+<ul>
+<li><strong>Symptom.</strong> ADG execution of a valid 32-robot plan, with no delays at all, never finished.</li>
+<li><strong>Truth.</strong> MAPF plans contain rotation cycles. "The earlier visitor must have left" never lets a cycle start. Fixed
+  with a greatest-fixed-point rule: 0 conflicts under 5 % and 20 % delays.</li>
+<li><strong>Lesson.</strong> A grid plan's semantics (simultaneous moves, following) must be preserved or explicitly forbidden.
+  Chapter 17.</li>
+</ul>
+<h2>14. "Optimal" at the wrong makespan</h2>
+<ul>
+<li><strong>Symptom.</strong> CP-SAT reported optimal at 25 agents (SoC/LB 1.021) while lacam3 seemed to find 1.017.</li>
+<li><strong>Truths, two.</strong> CP-SAT's optimum was at the smallest makespan only (chapter 11 shows the gap exactly on tiny
+  instances). And lacam3's 1.017 was SoL, not SoC (case 12). On the same metric (SoC/LB), CP-SAT's plan is the
+  <em>better</em> one: 1.023 against lacam3's 1.044 (<code>mapf_vs_lacam3.py 25</code>, rerun). Also, the 60 s limit excluded model
+  building: 77–82 s in total.</li>
+<li><strong>Later confirmation.</strong> LNS refinement found plans <em>cheaper</em> than CP-SAT's "proved optimal" ones on our warehouse:
+  368 against 380 (24 robots) and 514 against 516 (32 robots), with a longer makespan.</li>
+<li><strong>Lesson.</strong> Optimal for <em>which</em> problem, on <em>which</em> metric, in <em>how much</em> wall-clock time. Chapter 14.</li>
+</ul>
+<h2>15. A routing plan that broke its own limit</h2>
+<ul>
+<li><strong>Symptom.</strong> cuOpt returned routes, up to 66 long, for a cap of 40.</li>
+<li><strong>Truth.</strong> Status 1 = fail. The routes were the best infeasible attempt.</li>
+<li><strong>Lesson.</strong> Read the status before the solution. Chapter 16.</li>
+</ul>
+<h2>16. Tuning on single seeds</h2>
+<ul>
+<li><strong>Symptom.</strong> A tie-break rule (prefer unoccupied cells) in our PIBT seemed to help on one instance at 50 agents.
+  At 409 agents it made 2 of 3 seeds fail.</li>
+<li><strong>Truth.</strong> The reference uses random ties only; the gap we were chasing was case 12, not PIBT.</li>
+<li><strong>Lesson.</strong> Change one thing, on many instances, against a fixed metric. Find the cause before the cure.</li>
+</ul>
+<h2>17. A reference feature that never ran</h2>
+<ul>
+<li><strong>Symptom.</strong> The reference LaCAM* with its refiner switched on gave exactly the same costs as without it: SoL/LB
+  1.608 and 2.810, to the last digit, on 20 instances.</li>
+<li><strong>Believed first.</strong> Nothing. Identical numbers to three decimals are not a result, they are a sign that the
+  switch did nothing.</li>
+<li><strong>Test.</strong> Read when the reference starts its refiners: <code>set_refiner</code> returns early unless multi-threading is on.
+  Our configuration, copied from the paper's LaCAM* settings, contained <code>--no-multi-thread</code>.</li>
+<li><strong>Truth.</strong> The refiner was silently disabled. With multi-threading on, the same instance went from 1.534 to 1.237.
+  The 29 affected runs were discarded and rerun.</li>
+<li><strong>Lesson.</strong> When a switch changes nothing, check that it ran. Option combinations are code paths, and a fixed
+  configuration copied from one experiment can silently disable a feature in the next.</li>
+</ul>
+<h2>18. The faster refiner made the result worse</h2>
+<ul>
+<li><strong>Symptom.</strong> Replacing space-time A* by SIPP in our LNS refiner gave 10–150 times more rounds, and a <em>worse</em>
+  reported cost on large maps: sum of loss 1.085 → 1.198 on brc202d.</li>
+<li><strong>Believed first.</strong> A bug in SIPP.</li>
+<li><strong>Test.</strong> A unit test showed SIPP and A* give the same arrival time on every query. Both metrics on the same run:
+  sum of costs had <em>improved</em> (1.333 → 1.292).</li>
+<li><strong>Truth.</strong> The refiner minimised arrival times (sum of costs), and the benchmark reports sum of loss, which does not
+  charge for waiting at the goal before stepping aside. More rounds optimised the wrong objective harder. With the
+  sum-of-loss objective in SIPP: brc202d 1.022, better than the reference's refiner (1.036).</li>
+<li><strong>Lesson.</strong> Optimise the metric you report. A component that improves its own objective can worsen the system's.</li>
+</ul>
+<h2>19. A valid grid plan that collided</h2>
+<ul>
+<li><strong>Symptom.</strong> A MAPF plan that passed the checker, executed in ir-sim by 10 diff-drive robots (radius 0.2 m) on a
+  0.5 m grid: 9 robot-robot contacts.</li>
+<li><strong>Believed first.</strong> Tracking lag: diff-drive robots turn on the spot.</li>
+<li><strong>Test.</strong> Measure the separation of the <em>references</em>, before any tracking. Two problems: robots jumped from their
+  real start (anywhere in a cell) to the next cell's centre, and following moves at turns brought the planned
+  positions to 0.042 m apart mid-step.</li>
+<li><strong>Truth.</strong> Grid MAPF allows following: a robot may enter the cell another is leaving. At a turn the two bodies are
+  diagonal mid-step, cell / sqrt(2) apart. Fixes: move to the own cell's centre first and to the exact goal last, and
+  cells of at least sqrt(2) (2 r + margin). With 0.833 m cells: 0 contacts.</li>
+<li><strong>Lesson.</strong> A plan is valid for its model. Check the model's assumptions against the robots' bodies before
+  executing it. Chapter 17.</li>
+</ul>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/21-case-studies.md">docs/cookbook/21-case-studies.md</a></footer>
+</body></html>

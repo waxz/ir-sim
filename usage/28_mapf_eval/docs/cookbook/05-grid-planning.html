@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>5. Grid planning in practice</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>5. Grid planning in practice</h1>
+<p><em>Level: intermediate. Needs: chapters 3 and 4. Project: <a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/README.md"><code>cpp/</code></a>, <a href="../reports/single_robot.html">single_robot.md</a>,
+<a href="../reports/reproduction.html">reproduction.md</a>.</em></p>
+<h2>The recipe</h2>
+<ol>
+<li>Rasterise the map at a resolution $\Delta$ that resolves the narrowest passage you care about.</li>
+<li>Inflate by robot radius + margin, with margin $\ge0.71\Delta$ (chapter 3).</li>
+<li>Search with A* (8-connected, no corner cutting, octile heuristic).</li>
+<li>Turn the cell path into world points: start, the cell centres, goal.</li>
+<li>Shortcut with line of sight on the inflated grid.</li>
+<li>Time-parametrise and follow (chapters 8 and 10).</li>
+</ol>
+<p>Every step has a way to fail silently. This chapter is about those failures, measured.</p>
+<h2>What went wrong in a real simulator's planners</h2>
+<p>ir-sim ships A*, JPS, RRT, RRT*, Informed RRT* and PRM. We benchmarked them on three maps: a warehouse with 1 m
+aisles, a Perlin-noise map and a cave. Each map had 10 queries, and every successful path was driven by a simulated
+robot that counted contacts (<a href="../reports/single_robot.html">single_robot.md</a>). The grid planners:</p>
+<table>
+<thead>
+<tr>
+<th>map</th>
+<th>planner</th>
+<th>paths keeping the radius</th>
+<th>median plan time</th>
+<th>contacts when driven</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>warehouse</td>
+<td>A*</td>
+<td>1/10</td>
+<td>6.0 s</td>
+<td>30</td>
+</tr>
+<tr>
+<td>Perlin</td>
+<td>A*</td>
+<td>0/10</td>
+<td>11.0 s</td>
+<td>58</td>
+</tr>
+<tr>
+<td>cave</td>
+<td>A*</td>
+<td>2/10</td>
+<td>15.1 s</td>
+<td>19</td>
+</tr>
+<tr>
+<td>all three</td>
+<td>JPS</td>
+<td>2/30</td>
+<td>3–13 s</td>
+<td>119</td>
+</tr>
+</tbody>
+</table>
+<p>Three causes, each confirmed by changing it:</p>
+<ol>
+<li><strong>The robot radius was ignored.</strong> Cells were checked as squares of one cell, so paths hugged the walls at 0.07 m
+   with a 0.2–0.5 m robot.</li>
+<li><strong>The half-cell offset</strong> (chapter 3) closed one-cell passages and lengthened paths. On MovingAI maps: 11 of 80
+   queries unsolved and paths up to 5.5 % longer (<a href="../reports/reproduction.html">reproduction.md</a>).</li>
+<li><strong>A shapely polygon per node check</strong> made a search over 30,000–60,000 cells take seconds.</li>
+</ol>
+<p>And one convention difference: <strong>corner cutting</strong> was allowed. Under MovingAI's rules ir-sim's paths were sometimes
+<em>shorter</em> than optimal, the sign of a different, and for robots unsafe, move model.</p>
+<h2>Our planner, the same benchmark</h2>
+<p><a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/README.md"><code>irplan</code></a> follows the recipe above: one cell convention, exact distance transform, A* with flat
+arrays, line-of-sight shortcut. Same queries, same robot:</p>
+<table>
+<thead>
+<tr>
+<th>map</th>
+<th>planner</th>
+<th>success</th>
+<th>safe</th>
+<th>median plan time</th>
+<th>length / best safe</th>
+<th>turning</th>
+<th>contacts</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>warehouse</td>
+<td>irplan, margin 0.05 m</td>
+<td>10/10</td>
+<td>10/10</td>
+<td>4.5 ms</td>
+<td>1.000</td>
+<td>3.2 rad</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Perlin</td>
+<td>irplan, margin 0.05 m</td>
+<td>10/10</td>
+<td>10/10</td>
+<td>6.4 ms</td>
+<td>1.000</td>
+<td>4.3 rad</td>
+<td>0</td>
+</tr>
+<tr>
+<td>cave</td>
+<td>irplan, margin 0.05 m</td>
+<td>10/10</td>
+<td>10/10</td>
+<td>30 ms</td>
+<td>1.000</td>
+<td>2.0 rad</td>
+<td>1</td>
+</tr>
+<tr>
+<td>cave</td>
+<td>irplan, margin 0.15 m</td>
+<td>10/10</td>
+<td>10/10</td>
+<td>30 ms</td>
+<td>1.002</td>
+<td>2.0 rad</td>
+<td>0</td>
+</tr>
+<tr>
+<td>warehouse</td>
+<td>RRT* (best shipped)</td>
+<td>30/30</td>
+<td>30/30</td>
+<td>0.11 s</td>
+<td>1.202</td>
+<td>9.5 rad</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p>It found the best safe path on all 30 queries, 12–83 times faster than RRT and RRT*, and 400–1,700 times faster
+than ir-sim's A* and JPS. The one contact (cave, margin 0.05 m) had 0.058 m of planned clearance, used up by
+tracking error at a corner (chapter 10). With a 0.15 m margin, all 24 paths it could plan ran with no contact. On 6
+of the 30 queries it refused the goal, which was closer than that margin to a wall, or a passage narrower than
+$2(r+m)$. Both refusals are correct.</p>
+<h2>Faster and better grid searches</h2>
+<table>
+<thead>
+<tr>
+<th>method</th>
+<th>idea</th>
+<th>gain</th>
+<th>cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>JPS</strong> (Harabor and Grastien 2011)</td>
+<td>on uniform-cost 8-grids, skip symmetric paths by "jumping" along straight lines; only <em>jump points</em> enter the queue</td>
+<td>3–30× fewer expansions</td>
+<td>uniform costs only; optimal if implemented right (ir-sim's was not: +14.7 % on MovingAI)</td>
+</tr>
+<tr>
+<td><strong>Theta</strong>* (Nash et al. 2007), Lazy Theta*</td>
+<td>let a vertex's parent be any visible ancestor, not only a neighbour: any-angle paths during search</td>
+<td>paths close to the true shortest, no post-processing</td>
+<td>line-of-sight test per expansion</td>
+</tr>
+<tr>
+<td><strong>shortcutting</strong> after A*</td>
+<td>greedy line of sight to the farthest visible point</td>
+<td>most of Theta*'s gain at once per path</td>
+<td>not optimal for the any-angle problem</td>
+</tr>
+<tr>
+<td><strong>HPA</strong>* (Botea et al. 2004)</td>
+<td>clusters and entrances, plan on the abstract graph, then refine</td>
+<td>big maps, many queries</td>
+<td>slightly suboptimal</td>
+</tr>
+<tr>
+<td><strong>D* Lite</strong> (Koenig and Likhachev 2002)</td>
+<td>search backwards from the goal; when cells change, repair only what changed</td>
+<td>replanning while mapping</td>
+<td>memory, complexity</td>
+</tr>
+<tr>
+<td><strong>costmaps</strong> (Nav2)</td>
+<td>cost rising near obstacles instead of a hard inflation</td>
+<td>paths keep a comfortable distance</td>
+<td>the cost is a tuning choice</td>
+</tr>
+</tbody>
+</table>
+<h2>Exercises</h2>
+<ol>
+<li>Our shortcut keeps the first and last points and is greedy. Find a map where greedy shortcutting is not the
+   shortest path through the same cells.</li>
+<li>Replace the hard margin with a cost $c(v)=1+\alpha\,\max(0,\,d_{\text{want}}-\text{clearance}(v))$. Which
+   heuristic is still admissible?</li>
+<li>JPS needs uniform costs. Why does a clearance cost break it?</li>
+</ol>
+<h2>Mirror</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>project code</td>
+<td><a href="https://github.com/waxz/path-planner-dev/tree/main/cpp/include/irplan"><code>cpp/include/irplan/</code></a> (<code>grid.hpp</code>, <code>astar.hpp</code>), <code>GridPlanner</code> in <a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/src/bindings.cpp"><code>cpp/src/bindings.cpp</code></a></td>
+</tr>
+<tr>
+<td>experiment</td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/single_bench.py"><code>single_bench.py</code></a> (ir-sim maps, execution), <a href="https://github.com/waxz/path-planner-dev/blob/main/movingai_single.py"><code>movingai_single.py</code></a>, <a href="https://github.com/waxz/path-planner-dev/blob/main/movingai_cpp.py"><code>movingai_cpp.py</code></a></td>
+</tr>
+<tr>
+<td>what it taught us</td>
+<td>three silent failures in a widely used simulator's planners; the 0.15 m margin recommendation</td>
+</tr>
+<tr>
+<td>open</td>
+<td>Theta* and JPS on the same core; a clearance cost instead of a hard margin</td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/05-grid-planning.md">docs/cookbook/05-grid-planning.md</a></footer>
+</body></html>

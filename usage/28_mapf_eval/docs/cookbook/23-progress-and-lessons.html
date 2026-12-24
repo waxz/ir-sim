@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>23. Progress and lessons: where the project stands</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>23. Progress and lessons: where the project stands</h1>
+<p><em>Level: all. A snapshot of the project this book mirrors, as of 2026-12-25, and the lessons of chapter 21 turned into
+rules. Update this chapter when a milestone changes.</em></p>
+<h2>The route so far</h2>
+<table>
+<thead>
+<tr>
+<th>step</th>
+<th>question</th>
+<th>answer, with the number that settled it</th>
+<th>details</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Can cuOpt or OR-Tools plan paths for many robots?</td>
+<td>Not paths: they solve routing (task allocation). CP-SAT solves MAPF exactly but slowly.</td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/README.md">README.md</a>, ch. 14, 16</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Are ir-sim's single-robot planners usable?</td>
+<td>No: A* and JPS keep the robot radius on 5 of 60 paths; 226 contacts in 60 runs.</td>
+<td><a href="../reports/single_robot.html">single_robot.md</a>, ch. 5</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Do they match published optima?</td>
+<td>No: 11 and 18 of 80 MovingAI queries unsolved. Cause: a half-cell offset.</td>
+<td><a href="../reports/reproduction.html">reproduction.md</a> §1, ch. 3</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Our own grid planner (C++)</td>
+<td>5,140/5,140 MovingAI optima; best safe path on 30/30 ir-sim queries (median 4.5–30 ms per map); 0 contacts with a 0.15 m margin.</td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/README.md">cpp/README.md</a>, ch. 4, 5</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Is ir-sim fast enough?</td>
+<td>For tens of robots without lidar (15–70× real time), yes; for 1,000 robots, lidar on grids or RL, no.</td>
+<td><a href="../reports/sim_speed.html">sim_speed.md</a></td>
+</tr>
+<tr>
+<td>6</td>
+<td>Reproduce lacam3's paper</td>
+<td>Sec. 8.1: 28.2 % against about 30 %; Sec. 8.2: consistent.</td>
+<td><a href="../reports/reproduction.html">reproduction.md</a> §2</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Our own LaCAM (C++)</td>
+<td>Equals the reference's vanilla LaCAM on success, quality and failures.</td>
+<td>§4, ch. 15</td>
+</tr>
+<tr>
+<td>8</td>
+<td>PIBT swap</td>
+<td>26 → 32/32 maps; 409 agents in 9 ms.</td>
+<td>§5, ch. 15</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Monte-Carlo generation</td>
+<td>−3 to −6 % in both implementations; slows maze-like maps.</td>
+<td>§6, ch. 15</td>
+</tr>
+<tr>
+<td>10</td>
+<td>LNS refinement</td>
+<td>the largest gain: CP-SAT quality on our warehouse.</td>
+<td>§7, ch. 15</td>
+</tr>
+<tr>
+<td>11</td>
+<td>SIPP in the refiner, matching objective</td>
+<td>32 maps: SoL/LB 1.305 (lacam3 full 1.266, reference refiner 1.373).</td>
+<td>§8, ch. 15</td>
+</tr>
+<tr>
+<td>12</td>
+<td>The gap to lacam3, quality and cost</td>
+<td>median +3.4 % per map, on one core against 4.6–7.5.</td>
+<td><a href="../reports/gap_report.html">gap_report.md</a></td>
+</tr>
+</tbody>
+</table>
+<h2>Where we stand</h2>
+<p>Pictures of everything below: the <a href="../media/README.html">gallery</a>.</p>
+<p><strong>One robot.</strong> <a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/README.md"><code>irplan</code></a> is the planner to use in ir-sim. Its A* runs on an inflated grid with no
+corner cutting, then a line-of-sight shortcut. It matches every MovingAI optimum, and in ir-sim it found the best
+safe path on all 30 queries. Not done: time parametrisation, car-like robots (Hybrid A*).</p>
+<p><strong>Many robots, planning.</strong> LaCAM + PIBT swap + LNS refinement with SIPP, all in C++:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>ours</th>
+<th>lacam3, full</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>32 maps, 30 s: solved</td>
+<td>32/32</td>
+<td>32/32</td>
+</tr>
+<tr>
+<td>SoL/LB, median</td>
+<td>1.305</td>
+<td>1.266</td>
+</tr>
+<tr>
+<td>CPU cores</td>
+<td>1</td>
+<td>4.6–7.5</td>
+</tr>
+<tr>
+<td>first plan, median</td>
+<td>0.10 s</td>
+<td>3.1 s</td>
+</tr>
+<tr>
+<td>same CPU-seconds: gap on Berlin / random-32-32-20</td>
+<td>+0.2 % / +7 %</td>
+<td>–</td>
+</tr>
+<tr>
+<td>seed variance (3 seeds): maze-32-32-4 / warehouse-10-20-10-2-1</td>
+<td>−1 % (noise) / +44 % (real)</td>
+<td>–</td>
+</tr>
+<tr>
+<td>our warehouse, against CP-SAT</td>
+<td>0.999 × (10 s, 1 core)</td>
+<td>CP-SAT: 60 s, 8 cores</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Against ir-sim's own scenes</strong> (<a href="../reports/irsim_bench.html">irsim_bench.md</a>): one robot on ir-sim's Perlin example, ours is
+the only planner driven without contact, in 0.5 s. 200 robots across ir-sim's ORCA circle: ours 200 / 200 in 203 s,
+ir-sim's ORCA 180 / 200 after 400 s. Ten diff-drive robots on its RVO circle: both finish without contact, RVO faster
+(11.9 s against 15.6 s).</p>
+<p><strong>Many robots, execution.</strong> Time-indexed tracking in ir-sim: 0 contacts for 8 and 32 robots without delays. Under
+delays only an action dependency graph is safe, and that exists so far only in the book's demo (chapter 17).</p>
+<p><strong>Open, in order of expected value</strong> (from <a href="MIRROR.html">MIRROR.md</a>):
+1. The real remaining gaps: narrow warehouses (+44 %) and dense random maps (+18 %); on maze-32-32-4 the gap was
+   seed noise. Candidates: parallel refiners and LaCAM* in parallel with refinement.
+2. Parallel refiners: the compute gap on open maps.
+3. SUO, the last unreproduced part of lacam3.
+4. ADG execution in ir-sim, with following distances.
+5. PIBT throughput (1.7× below the reference).</p>
+<h2>Lessons, as rules</h2>
+<p>Each rule comes from one or more cases of <a href="21-case-studies.html">chapter 21</a>. They are about method, not about MAPF.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>rule</th>
+<th>learned from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>Reproduce a published number before trusting your own.</strong> Every serious problem here was found that way.</td>
+<td>cases 2, 5; MovingAI, lacam3</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>Score the plan before the execution.</strong> A complete planner on a model that ignores the robot's size still collides.</td>
+<td>case 1</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>One convention per program</strong>: where a cell is, which metric, which lower bound.</td>
+<td>cases 2, 3, 12</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>Same instances, same metric, same lower bound, computed by the same code.</strong> Read the other side's metric code.</td>
+<td>cases 12, 14</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>Optimise the metric you report.</strong> A component that improves its own objective can worsen the system's.</td>
+<td>case 18</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>"Optimal" for which problem?</strong> Name the constraint that defines the optimum.</td>
+<td>case 14</td>
+</tr>
+<tr>
+<td>7</td>
+<td><strong>Validate the instrument first</strong>: the follower, the executor, the time limit, the reference configuration.</td>
+<td>cases 10, 11, 17</td>
+</tr>
+<tr>
+<td>8</td>
+<td><strong>When a switch changes nothing, check that it ran.</strong> Identical numbers to three decimals are a symptom.</td>
+<td>case 17</td>
+</tr>
+<tr>
+<td>9</td>
+<td><strong>Find the cause before the cure.</strong> Change one thing, on many instances, against a fixed metric.</td>
+<td>case 16</td>
+</tr>
+<tr>
+<td>10</td>
+<td><strong>Separate the method from the implementation.</strong> Run the reference with the same change.</td>
+<td>Monte-Carlo generation on maze-32-32-4</td>
+</tr>
+<tr>
+<td>11</td>
+<td><strong>Report compute, not only wall time.</strong> CPU-seconds and memory change the conclusion.</td>
+<td><a href="../reports/gap_report.html">gap_report.md</a></td>
+</tr>
+<tr>
+<td>12</td>
+<td><strong>Measure the objective you care about; do not assume it.</strong> "Smooth is fast" was false here.</td>
+<td>case 7</td>
+</tr>
+<tr>
+<td>13</td>
+<td><strong>Make every demo check its own claims.</strong> The checks caught four bugs in this book's first drafts.</td>
+<td>cases 6, 8, 13; ch. 2</td>
+</tr>
+<tr>
+<td>14</td>
+<td><strong>Check every plan with an independent validator</strong>, and test completeness on an unsolvable instance.</td>
+<td><code>check_plan</code>; ch. 19</td>
+</tr>
+<tr>
+<td>15</td>
+<td><strong>A reactive layer must see everything the robot can hit.</strong></td>
+<td>case 9</td>
+</tr>
+<tr>
+<td>16</td>
+<td><strong>Time the whole call.</strong> Model building, start-up and inference count.</td>
+<td>case 14</td>
+</tr>
+<tr>
+<td>17</td>
+<td><strong>Write down what you did not reproduce</strong>: seeds, instances, machines.</td>
+<td>ch. 20, 22</td>
+</tr>
+</tbody>
+</table>
+<h2>How the book changed the project, and back</h2>
+<table>
+<thead>
+<tr>
+<th>the book said</th>
+<th>the experiment did</th>
+<th>the book now says</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>reproduce first (ch. 20)</td>
+<td>found the half-cell offset and JPS's extra length</td>
+<td>ch. 3, 5, case 2</td>
+</tr>
+<tr>
+<td>the swap is the likely gap (ch. 15)</td>
+<td>confirmed: 26 → 32/32 maps</td>
+<td>ch. 15, swap section</td>
+</tr>
+<tr>
+<td>smooth paths are faster (ch. 8 draft)</td>
+<td>false: 30.4 s against 29.1 s</td>
+<td>ch. 8 table, case 7</td>
+</tr>
+<tr>
+<td>LNS is lacam3's main gain (ch. 15)</td>
+<td>confirmed; but the refiner's objective mattered as much as its speed</td>
+<td>ch. 15, case 18</td>
+</tr>
+<tr>
+<td>lacam3 is ahead (ch. 15)</td>
+<td>ahead by +3.4 % at 5–7× the compute; structural only on mazes</td>
+<td>ch. 15, <a href="../reports/gap_report.html">gap_report.md</a></td>
+</tr>
+</tbody>
+</table>
+<h2>Mirror</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>project code</td>
+<td>all of <a href="https://github.com/waxz/path-planner-dev/tree/main/."><code>usage/28_mapf_eval</code></a></td>
+</tr>
+<tr>
+<td>experiment</td>
+<td><a href="../reports/reproduction.html">reproduction.md</a> §1–8, <a href="../reports/gap_report.html">gap_report.md</a>, <a href="../reports/single_robot.html">single_robot.md</a>, <a href="../reports/sim_speed.html">sim_speed.md</a></td>
+</tr>
+<tr>
+<td>what it taught us</td>
+<td>the seventeen rules above</td>
+</tr>
+<tr>
+<td>update when</td>
+<td>a milestone in "Where we stand" changes, or a new case enters chapter 21</td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/23-progress-and-lessons.md">docs/cookbook/23-progress-and-lessons.md</a></footer>
+</body></html>

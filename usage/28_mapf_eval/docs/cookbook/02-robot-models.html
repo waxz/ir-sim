@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2. Robot models and configuration space</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>2. Robot models and configuration space</h1>
+<p><em>Level: beginner +. Needs: chapter 1, vectors, sine and cosine. Code: <a href="code/ch02_models.py"><code>code/ch02_models.py</code></a>.</em></p>
+<h2>Configuration</h2>
+<p>A <strong>configuration</strong> $q$ is everything needed to say where every point of the robot is. For a disc in the plane it
+is the centre $(x,y)$. For a body that can turn it is $(x,y,\theta)$, an element of $SE(2)$. For an arm it is the
+joint angles. The set of all configurations is the <strong>configuration space</strong> $\mathcal C$. Its dimension is the number
+of <em>degrees of freedom</em>.</p>
+<p>Let $\mathcal A(q)$ be the set of points the robot occupies at $q$, and $\mathcal O$ the obstacles. Then</p>
+<p>$$\mathcal C_{\text{obs}}=\{q:\ \mathcal A(q)\cap\mathcal O\neq\emptyset\},\qquad \mathcal C_{\text{free}}=\mathcal C\setminus\mathcal C_{\text{obs}}.$$</p>
+<p>Planning is finding a continuous curve in $\mathcal C_{\text{free}}$. That is the whole idea of Lozano-Pérez (1983):
+turn a moving body into a moving <strong>point</strong> in a larger space.</p>
+<h2>The disc robot and the Minkowski sum</h2>
+<p>For a disc of radius $r$ that does not rotate, $\mathcal C_{\text{obs}}$ is the obstacles <strong>grown by $r$</strong>, their
+Minkowski sum with the disc:</p>
+<p>$$\mathcal C_{\text{obs}}=\mathcal O\oplus D_r=\{o+u:\ o\in\mathcal O,\ \|u\|\le r\}.$$</p>
+<p>On a grid this is <strong>inflation</strong>: block every cell closer than $r$ to an obstacle, then plan for a point
+(chapter 3). For a polygonal robot that rotates, $\mathcal C_{\text{obs}}$ is a different 2-D slice for every
+heading. Planners then either work in 3-D, check the footprint explicitly, or use a disc that covers the
+robot, which is conservative.</p>
+<h2>How robots move</h2>
+<p>A model is $\dot q=f(q,u)$ with controls $u$.</p>
+<table>
+<thead>
+<tr>
+<th>robot</th>
+<th>state</th>
+<th>controls</th>
+<th>model</th>
+<th>sideways motion</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>omnidirectional</td>
+<td>$(x,y,\theta)$</td>
+<td>$v_x,v_y,\omega$</td>
+<td>$\dot x=v_x,\ \dot y=v_y,\ \dot\theta=\omega$</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>differential drive (unicycle)</td>
+<td>$(x,y,\theta)$</td>
+<td>$v,\omega$</td>
+<td>$\dot x=v\cos\theta,\ \dot y=v\sin\theta,\ \dot\theta=\omega$</td>
+<td>no</td>
+</tr>
+<tr>
+<td>car (bicycle)</td>
+<td>$(x,y,\theta)$</td>
+<td>$v,\delta$</td>
+<td>as the unicycle with $\omega=\frac{v}{L}\tan\delta$, $\lvert\delta\rvert\le\delta_{\max}$</td>
+<td>no, and $\lvert\omega\rvert\le\lvert v\rvert/\rho_{\min}$</td>
+</tr>
+<tr>
+<td>double integrator</td>
+<td>$(p,\dot p)$</td>
+<td>$a$</td>
+<td>$\ddot p=a,\ \lVert a\rVert\le a_{\max}$</td>
+<td>yes, but not instantly</td>
+</tr>
+</tbody>
+</table>
+<p>A differential-drive wheel pair gives $v=\tfrac{r_w}{2}(\omega_R+\omega_L)$ and
+$\omega=\tfrac{r_w}{b}(\omega_R-\omega_L)$, with wheel radius $r_w$ and track width $b$.</p>
+<p><strong>Holonomic and nonholonomic.</strong> The unicycle cannot move sideways: $\dot x\sin\theta-\dot y\cos\theta=0$. This is a
+constraint on <em>velocities</em> that cannot be integrated into a constraint on positions. Such a constraint is
+<strong>nonholonomic</strong>. It does not shrink the set of reachable places: a car can parallel-park anywhere. It changes how
+you get there (chapter 7). ir-sim models all four kinds (<code>omni</code>, <code>diff</code>, <code>acker</code>).</p>
+<h2>Integrating the model</h2>
+<p>The unicycle with constant $v,\omega$ over a step $\Delta t$ moves on an arc. The exact step is</p>
+<p>$$x'=x+\tfrac{v}{\omega}\big(\sin(\theta+\omega\Delta t)-\sin\theta\big),\quad
+y'=y-\tfrac{v}{\omega}\big(\cos(\theta+\omega\Delta t)-\cos\theta\big),\quad \theta'=\theta+\omega\Delta t,$$</p>
+<p>and the straight-line formula when $\omega=0$. Euler's step $x'=x+v\Delta t\cos\theta$ cuts the arc with a chord.
+From the demo, a quarter of a circle of radius 1 m:</p>
+<table>
+<thead>
+<tr>
+<th>step</th>
+<th>Euler position error</th>
+<th>exact arc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.098 s</td>
+<td>0.0694 m</td>
+<td>4e-16 m</td>
+</tr>
+<tr>
+<td>0.010 s</td>
+<td>0.0069 m</td>
+<td>6e-15 m</td>
+</tr>
+</tbody>
+</table>
+<p>The Euler error is first order: ten times smaller steps, ten times smaller error. <strong>A full lap hides it.</strong> Euler
+steps on a circle form a regular polygon that closes exactly, so the end-of-lap error is zero for both. Our first
+version of this demo measured that, and "showed" that Euler was perfect.</p>
+<h2>Shortest paths for a car: a first look</h2>
+<p>A car that can only drive forward, with minimum turning radius $\rho$, has shortest paths made of at most three
+pieces. Each piece is a left arc (L), a right arc (R) or a straight line (S), giving one of six words: LSL, RSR, LSR,
+RSL, RLR, LRL (Dubins 1957). Chapter 7 derives them. The demo computes all six for 300 random pairs of poses, takes
+the shortest, integrates it with the exact arc step, and lands on the goal pose within $5\times10^{-12}$.</p>
+<h2>Exercises</h2>
+<ol>
+<li>Show that the unicycle constraint $\dot x\sin\theta-\dot y\cos\theta=0$ holds for the model above.</li>
+<li>A square robot of side 0.6 m is planned as a disc. Which radius makes that safe? How much corridor width does the
+   approximation waste?</li>
+<li>Change the demo to a 1 ms step. Predict the Euler error first.</li>
+</ol>
+<h2>Mirror</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>project code</td>
+<td>ir-sim's kinematics (<code>irsim/lib/algorithm/kinematics.py</code>); the disc model behind the inflation in <a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/include/irplan/grid.hpp"><code>cpp/include/irplan/grid.hpp</code></a></td>
+</tr>
+<tr>
+<td>experiment</td>
+<td><a href="code/ch02_models.py"><code>code/ch02_models.py</code></a>; the robots of <a href="../reports/single_robot.html">single_robot.md</a> are discs of radius 0.2–0.5 m</td>
+</tr>
+<tr>
+<td>what it taught us</td>
+<td>the full-lap trap above, caught by the demo's own check</td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/02-robot-models.md">docs/cookbook/02-robot-models.md</a></footer>
+</body></html>

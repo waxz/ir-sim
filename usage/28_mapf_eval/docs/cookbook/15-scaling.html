@@ -1,0 +1,814 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>15. Scaling up: PIBT, LaCAM, LNS</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+ onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false})"></script>
+<style>
+:root { --bg:#ffffff; --fg:#191919; --fg2:#5c5c5c; --line:#e3e3e3; --soft:#f6f7f9; --accent:#257de0;
+        --code:#f3f4f6; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --fg:#ececec; --fg2:#a3a3a3; --line:#33363a; --soft:#202226; --accent:#5aa2f0;
+          --code:#25282c; color-scheme: dark; }
+  img { background:#ffffff; border-radius:4px; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", Roboto,
+       "Helvetica Neue", Arial, sans-serif; }
+header.site { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+header.site nav { max-width:1080px; margin:0 auto; padding:10px 20px; display:flex; gap:18px; flex-wrap:wrap;
+                  align-items:center; font-size:15px; }
+header.site a { color:var(--fg2); text-decoration:none; }
+header.site a:hover { color:var(--accent); }
+header.site .brand { color:var(--fg); font-weight:650; margin-right:auto; }
+main { max-width:1080px; margin:0 auto; padding:24px 20px 80px; }
+main.narrow { max-width:860px; }
+h1 { font-size:2.0em; line-height:1.2; margin:0.4em 0 0.5em; }
+h2 { font-size:1.45em; margin:1.8em 0 0.6em; padding-top:0.4em; border-top:1px solid var(--line); }
+h3 { font-size:1.15em; margin:1.4em 0 0.4em; }
+a { color:var(--accent); }
+p, li { max-width:78ch; }
+img { max-width:100%; height:auto; }
+table { border-collapse:collapse; margin:1em 0; font-size:0.92em; display:block; overflow-x:auto; }
+th, td { border-bottom:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+th { color:var(--fg2); font-weight:600; border-bottom:2px solid var(--line); }
+tbody tr:hover { background:var(--soft); }
+code { background:var(--code); padding:0.1em 0.35em; border-radius:4px; font-size:0.9em; }
+pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:1em 0; padding:0.2em 1em; border-left:3px solid var(--line); color:var(--fg2); }
+.hero { padding:8px 0 4px; }
+.hero p.lead { font-size:1.15em; color:var(--fg2); max-width:70ch; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:14px; margin:22px 0 8px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:var(--soft); }
+.kpi .v { font-size:1.7em; font-weight:680; line-height:1.15; }
+.kpi .l { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; align-items:start; }
+figure { margin:1em 0; }
+figcaption { color:var(--fg2); font-size:0.9em; margin-top:4px; }
+.note { color:var(--fg2); font-size:0.92em; }
+footer { max-width:1080px; margin:0 auto; padding:24px 20px 40px; color:var(--fg2); font-size:0.9em;
+         border-top:1px solid var(--line); }
+</style></head>
+<body>
+<header class="site"><nav>
+<a class="brand" href="../index.html">path-planner-dev</a>
+<a href="../index.html">Benchmark report</a>
+<a href="../reports/irsim_bench.html">vs ir-sim</a>
+<a href="../media/README.html">Gallery</a>
+<a href="../cookbook/README.html">Cookbook</a>
+<a href="../reports/index.html">Reports</a>
+<a href="https://github.com/waxz/path-planner-dev">GitHub</a>
+</nav></header>
+<main class="narrow">
+<h1>15. Scaling up: PIBT, LaCAM, LNS</h1>
+<p><em>Level: advanced +. Needs: chapters 11–14. Code: <a href="code/ch15_pibt_lacam.py"><code>code/ch15_pibt_lacam.py</code></a>; project:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/include/irplan/mapf.hpp"><code>cpp/include/irplan/mapf.hpp</code></a>, <a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_bench_cpp.py"><code>mapf_bench_cpp.py</code></a>.</em></p>
+<h2>PIBT: one step at a time</h2>
+<p><strong>Priority inheritance with backtracking</strong> (Okumura, Machida, Défago and Tamura, AIJ 2022) plans only the <em>next</em>
+configuration. Agents have priorities. The highest-priority agent picks its best neighbouring vertex, the one closest
+to its goal. If an agent sits there, that agent <strong>inherits</strong> the priority and must move away first, recursively. If
+it cannot, the caller tries its next vertex (backtracking).</p>
+<pre><code>PIBT(i):                                  # Q_from: now, Q_to: next (partly filled)
+  C = neighbours(Q_from[i]) + [Q_from[i]], sorted by d_i, random tie-break
+  for v in C:
+     if v is taken in Q_to, or moving to v swaps with an agent whose Q_to is Q_from[i]: skip
+     Q_to[i] = v
+     k = agent at v now
+     if k exists, k != i, Q_to[k] undecided and not PIBT(k): continue   # k could not make room
+     return success
+  Q_to[i] = Q_from[i]; return failure
+</code></pre>
+<p>Priorities grow by 1 each step an agent is away from its goal and reset when it arrives, so every agent eventually
+becomes the most urgent. On graphs where every pair of adjacent vertices lies on a simple cycle, PIBT guarantees
+that every agent <em>reaches</em> its goal at some step. It does not guarantee that all agents are at their goals at the same
+time, so it is <strong>not complete</strong> for MAPF: it livelocks in dense areas. Each step costs about $O(n\Delta)$, so thousands of agents per millisecond.</p>
+<h2>LaCAM: search over configurations, lazily</h2>
+<p><strong>LaCAM</strong> (Okumura, AAAI 2023) makes PIBT complete. It runs a depth-first search over <em>configurations</em> (the tuple of
+all agents' vertices), using PIBT to generate a successor instead of enumerating the $5^n$ possible ones.</p>
+<ul>
+<li>Each high-level node (a configuration) owns a <strong>constraint tree</strong>, explored breadth-first. Its nodes fix
+  "agent $i$ moves to $v$" for the agents in priority order, one more per level, and are generated only when needed.</li>
+<li>To expand a configuration, take its next constraint node, fix those agents, and let PIBT place the rest. If the
+  result is new, push it. If it was seen, push the old node again.</li>
+<li>A configuration is exhausted when its constraint tree is empty. With $n$ levels of up to 5 choices it eventually
+  tries <em>every</em> successor.</li>
+</ul>
+<p>So LaCAM is <strong>complete</strong> on finite graphs: it finds a solution or proves there is none (chapter 19). In practice
+PIBT's first guess is usually good, and the tree is barely touched.</p>
+<p><strong>LaCAM</strong>* (Okumura, IJCAI 2023) adds two things for quality. Edges between configurations cost the number of
+agents not resting at their goals. On revisiting a known configuration, a Dijkstra-style <strong>rewiring</strong> updates costs
+and parents through the explored graph. After the first solution, the search continues, pruning nodes whose
+$f=g+h$ cannot beat it. It is eventually optimal (for that edge cost, which is SoL).</p>
+<p><strong>lacam3</strong> ("Engineering LaCAM*", AAMAS 2024) adds a PIBT <strong>swap</strong> operation, Monte-Carlo configuration generation
+(several PIBT runs, keep the best), space-utilisation optimisation (SUO) and iterative refinement by LNS with SIPP, in
+parallel threads.</p>
+<h2>Our implementation, measured against the reference</h2>
+<p><a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/include/irplan/mapf.hpp"><code>mapf.hpp</code></a> implements PIBT and LaCAM from the papers, with the rewiring and an
+optional anytime mode. Every plan goes through an independent checker (vertex, swap, moves, ends). Against the lacam3
+binary on the MovingAI benchmark, both metrics, the same lower bound (<a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_bench_cpp.py"><code>mapf_bench_cpp.py</code></a>).</p>
+<p><strong>random-32-32-20, 25 instances per size, 10 s, medians of the ratio to the lower bound; first = time to the first
+solution.</strong></p>
+<table>
+<thead>
+<tr>
+<th>agents</th>
+<th>solver</th>
+<th>solved</th>
+<th>SoL/LB</th>
+<th>SoC/LB</th>
+<th>first, median (max) s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>50</td>
+<td>ours, LaCAM</td>
+<td>25/25</td>
+<td>1.149</td>
+<td>1.257</td>
+<td>0.000 (0.00)</td>
+</tr>
+<tr>
+<td>50</td>
+<td>lacam3 <code>--no-all</code> (vanilla LaCAM)</td>
+<td>25/25</td>
+<td>1.139</td>
+<td>1.243</td>
+<td>0.001 (0.00)</td>
+</tr>
+<tr>
+<td>200</td>
+<td>ours, LaCAM</td>
+<td>25/25</td>
+<td>1.651</td>
+<td>1.905</td>
+<td>0.002 (0.04)</td>
+</tr>
+<tr>
+<td>200</td>
+<td>lacam3 vanilla</td>
+<td>25/25</td>
+<td>1.670</td>
+<td>1.909</td>
+<td>0.005 (0.36)</td>
+</tr>
+<tr>
+<td>409</td>
+<td>ours, LaCAM</td>
+<td>24/25</td>
+<td>3.017</td>
+<td>3.799</td>
+<td>0.375 (9.20)</td>
+</tr>
+<tr>
+<td>409</td>
+<td>lacam3 vanilla</td>
+<td>24/25</td>
+<td>3.007</td>
+<td>3.788</td>
+<td>0.149 (6.51)</td>
+</tr>
+<tr>
+<td>409</td>
+<td>ours, anytime (LaCAM*), 10 instances</td>
+<td>10/10</td>
+<td>3.049</td>
+<td>3.857</td>
+<td>0.865 (4.60)</td>
+</tr>
+<tr>
+<td>409</td>
+<td>reference LaCAM* settings, 10 instances</td>
+<td>10/10</td>
+<td>2.810</td>
+<td>3.367</td>
+<td>0.015 (0.02)</td>
+</tr>
+<tr>
+<td>409</td>
+<td>lacam3, full, 10 instances</td>
+<td>10/10</td>
+<td>2.002</td>
+<td>2.317</td>
+<td>0.303 (0.71)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>32 maps at the maximum agent count (up to 1,000), instance 1, 30 s:</strong></p>
+<table>
+<thead>
+<tr>
+<th>solver</th>
+<th>solved</th>
+<th>SoL/LB median</th>
+<th>first solution median (max)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ours, LaCAM</td>
+<td>26/32</td>
+<td>1.570</td>
+<td>0.10 s (1.86)</td>
+</tr>
+<tr>
+<td>lacam3 vanilla</td>
+<td>26/32</td>
+<td>1.579</td>
+<td>0.25 s (3.10)</td>
+</tr>
+<tr>
+<td>ours, LaCAM*</td>
+<td>26/32</td>
+<td>1.570</td>
+<td>0.10 s (1.83)</td>
+</tr>
+<tr>
+<td>reference LaCAM* settings</td>
+<td>32/32</td>
+<td>1.656</td>
+<td>0.33 s (3.86)</td>
+</tr>
+<tr>
+<td>lacam3, full</td>
+<td>32/32</td>
+<td>1.266</td>
+<td>3.1 s (19.4)</td>
+</tr>
+</tbody>
+</table>
+<p>What this says:
+1. <strong>Our LaCAM is vanilla LaCAM.</strong> Same success, same quality on both metrics, same 6 unsolved maps (den312d, two
+   32 × 32 mazes, maze-128-128-2, both warehouse <code>-2-1</code> maps), comparable times. Every plan of ours passed the
+   independent checker (e.g. 24/24 at 409 agents, 26/26 on the 32 maps).
+2. <strong>Our anytime mode does almost nothing in 10–30 s.</strong> The reference LaCAM* settings solved all 32 maps and found a
+   first solution at 409 agents in 15 ms, against our 0.87 s. Those settings differ from vanilla mainly by PIBT's
+   <strong>swap</strong> operation. That was the hypothesis for the next experiment, below.
+3. <strong>lacam3's engineering is worth a lot</strong>: SoL/LB 2.00 against 2.81 at 409 agents, and near-optimal (1.00–1.02) on
+   city and game maps.</p>
+<p>Caveats: one seed; the 32-map rows for the reference LaCAM* settings and lacam3 are reused 30 s runs with seed 1;
+part of these runs overlapped other single-threaded jobs on the 12-thread machine.</p>
+<h2>The swap operation, measured</h2>
+<p>PIBT moves an agent towards its goal and pushes whoever is in the way. In a corridor two agents heading in opposite
+directions push each other back and forth. The <strong>swap</strong> operation (LaCAM*, IJCAI 2023) detects this. Agent $i$'s best
+vertex is held by $j$; following the corridor from there, they find no vertex of degree $\ge 3$ to pass at
+(<em>swap required</em>). Pulling $j$ back along the corridor reaches a vertex where they can (<em>swap possible</em>). Then $i$
+<strong>reverses</strong> its preferences, moves away from its goal, and pulls $j$ into its own vertex. A second case, <strong>clear</strong>,
+does the same for a neighbour behind $i$. We implemented it exactly as in lacam3's <code>pibt.cpp</code>, as an option, and
+changed nothing else. Benchmark alone on the machine.</p>
+<p><strong>random-32-32-20, 25 instances per size, 10 s:</strong></p>
+<table>
+<thead>
+<tr>
+<th>agents</th>
+<th>solver</th>
+<th>solved</th>
+<th>SoL/LB</th>
+<th>SoC/LB</th>
+<th>first, median (max) s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>100</td>
+<td>ours, LaCAM</td>
+<td>25/25</td>
+<td>1.303</td>
+<td>1.447</td>
+<td>0.001 (0.01)</td>
+</tr>
+<tr>
+<td>100</td>
+<td>ours, LaCAM + swap</td>
+<td>25/25</td>
+<td>1.271</td>
+<td>1.437</td>
+<td>0.001 (0.00)</td>
+</tr>
+<tr>
+<td>300</td>
+<td>ours, LaCAM</td>
+<td>25/25</td>
+<td>2.177</td>
+<td>2.601</td>
+<td>0.064 (1.81)</td>
+</tr>
+<tr>
+<td>300</td>
+<td>ours, LaCAM + swap</td>
+<td>25/25</td>
+<td>2.164</td>
+<td>2.537</td>
+<td>0.005 (0.01)</td>
+</tr>
+<tr>
+<td>409</td>
+<td>ours, LaCAM</td>
+<td>24/25</td>
+<td>3.017</td>
+<td>3.799</td>
+<td>0.375 (9.20)</td>
+</tr>
+<tr>
+<td>409</td>
+<td>ours, LaCAM + swap</td>
+<td><strong>25/25</strong></td>
+<td><strong>2.868</strong></td>
+<td><strong>3.467</strong></td>
+<td><strong>0.009 (0.01)</strong></td>
+</tr>
+<tr>
+<td>409</td>
+<td>reference LaCAM* settings (10 instances)</td>
+<td>10/10</td>
+<td>2.810</td>
+<td>3.367</td>
+<td>0.015 (0.02)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>32 maps, maximum agents, 30 s:</strong></p>
+<table>
+<thead>
+<tr>
+<th>solver</th>
+<th>solved</th>
+<th>first solution, median (max)</th>
+<th>valid</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ours, LaCAM</td>
+<td>26/32</td>
+<td>0.10 s (1.86)</td>
+<td>26</td>
+</tr>
+<tr>
+<td>ours, LaCAM + swap</td>
+<td><strong>32/32</strong></td>
+<td>0.10 s (<strong>0.77</strong>)</td>
+<td>32</td>
+</tr>
+<tr>
+<td>ours, LaCAM* + swap</td>
+<td>32/32</td>
+<td>0.10 s (0.76)</td>
+<td>32</td>
+</tr>
+<tr>
+<td>reference LaCAM* settings</td>
+<td>32/32</td>
+<td>0.33 s (3.86)</td>
+<td>–</td>
+</tr>
+<tr>
+<td>lacam3, full</td>
+<td>32/32</td>
+<td>3.1 s (19.4)</td>
+<td>–</td>
+</tr>
+</tbody>
+</table>
+<p>The six maps that vanilla LaCAM could not solve in 30 s (den312d, maze-32-32-2, maze-32-32-4, maze-128-128-2, both
+warehouse <code>-2-1</code> maps) are solved with swap in under a second. Per map, the quality is close to the reference LaCAM*
+settings (e.g. warehouse-10-20-10-2-1: 2.494 vs 2.507; random-32-32-20: 2.753 vs 2.760; maze-32-32-4: 6.481 vs
+5.179, the one clear loss).</p>
+<p><strong>Conclusion.</strong> The swap operation is the difference between vanilla LaCAM and the reference LaCAM* settings on this
+benchmark, both in completeness within the time limit and in speed at high density. The hypothesis from the first
+comparison is confirmed by acting on it.</p>
+<p><strong>What is still open.</strong>
+- <strong>Our anytime mode adds almost nothing within 30 s.</strong> On the 32 maps LaCAM* + swap equals LaCAM + swap on all but
+  three maps. The reference LaCAM* settings behave the same way. Anytime improvement on large instances needs
+  something other than continued search: the rest of lacam3's engineering (Monte-Carlo configuration generation,
+  SUO, LNS refinement), which brings SoL/LB from about 2.8 to 2.0 at 409 agents.
+- <strong>Narrow-aisle warehouses.</strong> On the warehouse of our ir-sim study (193 free cells), LaCAM + swap plans cost
+  1.2–1.9× CP-SAT's sum of costs (at 32 robots: 763–975 against 498–559). At 32–48 robots swap cuts vanilla LaCAM's
+  excess over CP-SAT by 26–63 %. At 24 robots it was worse on one instance of three (575 against 510). It solved one
+  48-robot instance in 1 ms that vanilla LaCAM could not solve in 10 s. Quality, not success, is the issue there.</p>
+<h2>Monte-Carlo configuration generation, measured</h2>
+<p>lacam3's <code>--pibt-num K</code> runs PIBT $K$ times per successor, with different random tie-breaks under the same
+constraints. It keeps the candidate with the lowest edge cost plus $\sum_i d_i(\cdot)$. We implemented the same as
+<code>mc&lt;K&gt;</code> (<code>lacam_swap_mc10</code>), single-threaded. We ran it next to the reference's LaCAM* settings with <code>--pibt-num 10</code>
+and threading off, so the same change was measured on both implementations.</p>
+<p><strong>random-32-32-20, 10 instances, 10 s</strong> (all solved; our plans all valid):</p>
+<table>
+<thead>
+<tr>
+<th>agents</th>
+<th></th>
+<th>ours SoL/LB</th>
+<th>reference SoL/LB</th>
+<th>ours first solution</th>
+<th>reference first solution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>200</td>
+<td>1 PIBT run</td>
+<td>1.634</td>
+<td>1.608</td>
+<td>2 ms</td>
+<td>5 ms</td>
+</tr>
+<tr>
+<td>200</td>
+<td>best of 10</td>
+<td>1.549 (−5 %)</td>
+<td>1.520 (−5 %)</td>
+<td>39 ms</td>
+<td>29 ms</td>
+</tr>
+<tr>
+<td>409</td>
+<td>1 PIBT run</td>
+<td>2.907</td>
+<td>2.810</td>
+<td>9 ms</td>
+<td>15 ms</td>
+</tr>
+<tr>
+<td>409</td>
+<td>best of 10</td>
+<td>2.724 (−6 %)</td>
+<td>2.639 (−6 %)</td>
+<td>177 ms</td>
+<td>95 ms</td>
+</tr>
+</tbody>
+</table>
+<p><strong>32 maps, 30 s.</strong> Per map the gain is the same in both: median 3.4 % for ours (0.7–24.4 %, 31 maps) and 3.6 % for
+the reference (0.5–26.1 %, 32 maps). Neither is worse on any map. The first solution takes longer: median 0.78 s,
+max 7.8 s (ours); 0.99 s, max 10.3 s (reference), against 0.10 s and 0.33 s with one run.</p>
+<p><strong>One loss: maze-32-32-4.</strong> Ours with 10 runs solved it with 1 seed of 5 within 30 s; swap alone solved it in
+0.16 s. The reference with 10 runs solves it, slowly: 3–14 s, or 3–24 s without its occasional restarts from the
+start configuration. Two causes, separated by measurement:
+1. <strong>The method:</strong> choosing the candidate closest to the goals steers the depth-first search badly in this maze. In
+   10 s neither implementation finds a solution with 10 runs and no restarts. With 1 run, both do in 0.15–0.25 s.
+2. <strong>Our throughput:</strong> in 10 s ours generates 8,262 configurations against the reference's 13,807 (1.7× fewer).
+   That is enough to miss a 30 s limit where the reference just makes it.</p>
+<p><strong>Conclusion.</strong> Monte-Carlo generation is reproduced: the same 3–6 % gain, the same cost in time, in both
+implementations. It is not where lacam3's big gain comes from (SoL/LB 2.72 against 2.00 at 409 agents). The
+remaining parts are SUO (space-utilisation optimisation) and LNS refinement. It also trades completeness within a
+time limit for quality on maze-like maps, so it should be paired with restarts, or used only once a first solution
+exists.</p>
+<h2>LNS refinement, measured</h2>
+<p>lacam3's refiner is MAPF-LNS (see "Large neighbourhood search" below): remove the paths of a random group of 1–30 agents (at most a quarter
+of all), replan them one by one around the others, and keep the result if the group's cost does not rise. Ours
+(<a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/include/irplan/refine.hpp"><code>refine.hpp</code></a>, mode <code>lacam_swap_lns</code>) does the same after LaCAM's first
+solution, single-threaded, until the time limit. The differences: space-time A* instead of SIPP, and sum of costs
+instead of sum of loss. The reference's refiner runs in a parallel thread while LaCAM* continues. (Our first reference
+run had the refiner silently disabled; case 17 in chapter 21.)</p>
+<p><strong>random-32-32-20, 10 instances, 10 s</strong> (all solved; our plans all valid):</p>
+<table>
+<thead>
+<tr>
+<th>agents</th>
+<th>LaCAM + swap</th>
+<th>+ our LNS</th>
+<th>reference LaCAM*</th>
+<th>+ reference refiner</th>
+<th>lacam3, full</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>200</td>
+<td>1.634</td>
+<td><strong>1.226</strong></td>
+<td>1.608</td>
+<td>1.224</td>
+<td>1.185</td>
+</tr>
+<tr>
+<td>409</td>
+<td>2.907</td>
+<td><strong>2.538</strong></td>
+<td>2.810</td>
+<td>2.486</td>
+<td>2.002</td>
+</tr>
+</tbody>
+</table>
+<p>(SoL/LB, medians.) The two refiners give the same improvement. At 200 agents refinement alone brings LaCAM within
+4 % of full lacam3.</p>
+<p><strong>32 maps, 30 s:</strong> median gain per map 1.2 % for ours, 10.8 % for the reference. The difference is speed, not method:</p>
+<table>
+<thead>
+<tr>
+<th>map type</th>
+<th>our LNS rounds in 30 s</th>
+<th>ours, SoL/LB before → after</th>
+<th>reference, before → after</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>empty-16-16 (128 agents)</td>
+<td>124,977</td>
+<td>1.842 → <strong>1.194</strong></td>
+<td>1.726 → 1.326</td>
+</tr>
+<tr>
+<td>random-32-32-10 (461)</td>
+<td>9,031</td>
+<td>2.174 → <strong>1.738</strong></td>
+<td>2.126 → 1.793</td>
+</tr>
+<tr>
+<td>random-64-64-10 (1,000)</td>
+<td>1,806</td>
+<td>1.538 → 1.192</td>
+<td>1.527 → <strong>1.173</strong></td>
+</tr>
+<tr>
+<td>warehouse-10-20-10-2-2 (1,000)</td>
+<td>68</td>
+<td>1.241 → 1.143</td>
+<td>1.240 → <strong>1.052</strong></td>
+</tr>
+<tr>
+<td>Berlin_1_256 (1,000)</td>
+<td>24</td>
+<td>1.047 → 1.040</td>
+<td>1.048 → <strong>1.008</strong></td>
+</tr>
+<tr>
+<td>orz900d (1,000)</td>
+<td>1</td>
+<td>1.029 → 1.029</td>
+<td>1.029 → 1.028</td>
+</tr>
+</tbody>
+</table>
+<p>Where ours gets thousands of rounds, it matches or beats the reference. On large maps with 1,000 agents and paths of
+hundreds of steps, our space-time A* manages 1–90 rounds, and the plan barely changes. The reference's author
+notes in the code that SIPP was better than A* for this. SIPP is the next step.</p>
+<p><strong>Our warehouse, against CP-SAT</strong> (<a href="https://github.com/waxz/path-planner-dev/blob/main/warehouse_vs_cpsat.py"><code>warehouse_vs_cpsat.py</code></a>, 10 s against 60 s with 8
+workers; sum of costs):</p>
+<table>
+<thead>
+<tr>
+<th>robots</th>
+<th>CP-SAT (proved optimal?)</th>
+<th>LaCAM + swap</th>
+<th>best of 10 PIBT runs</th>
+<th>+ LNS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>16</td>
+<td>235, 224, 194 (yes)</td>
+<td>421, 341, 240</td>
+<td>447, 374, 240</td>
+<td><strong>235, 224, 194</strong></td>
+</tr>
+<tr>
+<td>24</td>
+<td>324, 380, 341 (yes)</td>
+<td>411, 575, 462</td>
+<td>442, 572, 441</td>
+<td>325, <strong>368</strong>, 342</td>
+</tr>
+<tr>
+<td>32</td>
+<td>516 (yes), 498, 559</td>
+<td>763, 801, 975</td>
+<td>737, 863, 1041</td>
+<td><strong>514</strong>, 532, <strong>556</strong></td>
+</tr>
+<tr>
+<td>48</td>
+<td>908, 901, 951</td>
+<td>1603, 1696, 2311</td>
+<td>1956, 1458, 2784</td>
+<td>924, <strong>873</strong>, <strong>936</strong></td>
+</tr>
+</tbody>
+</table>
+<p>LNS: median 1.000 × CP-SAT, at most 1.068. Two instances seem to break a proof: 368 is below CP-SAT's "proved optimal"
+380, and 514 below 516. They do not. CP-SAT's model fixes the makespan to the smallest feasible value, and is optimal
+only among those plans (chapter 14; case 14 in chapter 21). LNS, which has no makespan limit, found cheaper plans
+with a longer makespan. Best-of-10 PIBT generation, by contrast, makes this warehouse <em>worse</em> (median 1.644 against
+1.565): picking the candidate closest to the goals is a poor guide in narrow aisles.</p>
+<p><strong>Conclusion.</strong> Refinement is the part of lacam3 that matters most for quality, and is reproduced. On small and
+medium instances ours equals the reference. On large ones it is limited by low-level search speed. On narrow-aisle
+warehouses, LaCAM + swap + LNS reaches CP-SAT's quality in a sixth of the time. Still open: SUO, SIPP for the
+refiner, and running refinement in parallel with LaCAM*.</p>
+<h2>SIPP in the refiner, and the objective, measured</h2>
+<p>On large maps our LNS was limited by its low-level planner: space-time A* expands one state per (cell, time step),
+and paths of hundreds of steps on 256 × 256 maps make that slow. <strong>SIPP</strong> (safe interval path planning, Phillips and
+Likhachev 2011) plans over <em>safe intervals</em>: for each cell, the maximal time intervals in which no other agent is
+there. A state is (cell, interval), reached as early as possible; waiting inside an interval is implicit. It is exact
+for the same problem: a unit test checks that SIPP and space-time A* give the same arrival time on every query.</p>
+<p><strong>Speed.</strong> In 30 s on the 1,000-agent maps, SIPP runs hundreds to thousands of LNS rounds where A* ran 1–90.</p>
+<p><strong>The objective.</strong> Our first SIPP refiner minimised arrival times (sum of costs, SoC). On brc202d it lowered SoC/LB
+from 1.333 to 1.292 and <em>raised</em> sum of loss from 1.085 to 1.198. The two metrics reward different behaviour. Sum of
+loss does not charge an agent for waiting at its goal before stepping aside. A planner that minimises arrival time
+replaces "rest at the goal, step aside, come back" with "wait elsewhere, arrive once". That is cheaper in SoC and
+dearer in SoL. With A* this was hidden by the few rounds it ran (case 18 in chapter 21). We added the reference's SoL
+objective to SIPP: leaving the own goal costs 1, waiting there is free, and the agent leaves its goal as late as
+possible. Modes: <code>lacam_swap_lnssipp</code> (SoC) and <code>lacam_swap_lnssipp_sol</code> (SoL).</p>
+<p><strong>random-32-32-20, 10 instances, 10 s</strong> (medians; all our plans valid):</p>
+<table>
+<thead>
+<tr>
+<th>agents</th>
+<th>refiner</th>
+<th>SoL/LB</th>
+<th>SoC/LB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>200</td>
+<td>ours, A*</td>
+<td>1.226</td>
+<td>1.290</td>
+</tr>
+<tr>
+<td>200</td>
+<td>ours, SIPP, SoC objective</td>
+<td>1.214</td>
+<td><strong>1.217</strong></td>
+</tr>
+<tr>
+<td>200</td>
+<td>ours, SIPP, SoL objective</td>
+<td><strong>1.173</strong></td>
+<td>1.279</td>
+</tr>
+<tr>
+<td>200</td>
+<td>reference refiner</td>
+<td>1.224</td>
+<td>1.359</td>
+</tr>
+<tr>
+<td>200</td>
+<td>lacam3, full</td>
+<td>1.185</td>
+<td>1.283</td>
+</tr>
+<tr>
+<td>409</td>
+<td>ours, A*</td>
+<td>2.538</td>
+<td>3.089</td>
+</tr>
+<tr>
+<td>409</td>
+<td>ours, SIPP, SoC objective</td>
+<td>2.442</td>
+<td><strong>2.491</strong></td>
+</tr>
+<tr>
+<td>409</td>
+<td>ours, SIPP, SoL objective</td>
+<td>2.444</td>
+<td>2.994</td>
+</tr>
+<tr>
+<td>409</td>
+<td>reference refiner</td>
+<td>2.486</td>
+<td>2.925</td>
+</tr>
+<tr>
+<td>409</td>
+<td>lacam3, full</td>
+<td><strong>2.002</strong></td>
+<td><strong>2.317</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Each objective wins on its own metric. At 200 agents, refinement alone with the SoL objective beats full lacam3 on
+lacam3's own metric.</p>
+<p><strong>32 maps, 30 s</strong> (SoL/LB medians; all solved, all our plans valid):</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>SoL/LB</th>
+<th>SoC/LB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ours, LaCAM + swap, no refinement</td>
+<td>1.695</td>
+<td>2.094</td>
+</tr>
+<tr>
+<td>ours, A* LNS</td>
+<td>1.384</td>
+<td>1.763</td>
+</tr>
+<tr>
+<td>ours, SIPP LNS, SoC objective</td>
+<td>1.520</td>
+<td>1.572</td>
+</tr>
+<tr>
+<td>ours, SIPP LNS, SoL objective</td>
+<td><strong>1.305</strong></td>
+<td>1.534</td>
+</tr>
+<tr>
+<td>reference LaCAM* + refiner</td>
+<td>1.373</td>
+<td>1.745</td>
+</tr>
+<tr>
+<td>lacam3, full</td>
+<td>1.266</td>
+<td>1.435</td>
+</tr>
+</tbody>
+</table>
+<p>Per map, ours (SIPP, SoL objective) is equal to or better than the reference refiner on 19 of 32 maps, within 2 % of
+full lacam3 on 15, and better than lacam3 on 5 (maze-128-128-10 1.108 vs 1.259, ht_mansion_n 1.413 vs 1.454,
+empty-16-16 1.167 vs 1.227, empty-8-8, w_woundedcoast). It is behind on the dense rooms and mazes (maze-32-32-4: 6.38
+against the reference's 3.57; den312d, room-64-64-8). There LaCAM's first solution is poor, and the reference keeps
+improving the search itself (LaCAM*) in parallel with refining.</p>
+<p><strong>Our warehouse, against CP-SAT</strong> (<a href="https://github.com/waxz/path-planner-dev/blob/main/warehouse_vs_cpsat.py"><code>warehouse_vs_cpsat.py</code></a>, SoC objective since CP-SAT is
+scored by SoC): median 0.999 × CP-SAT's sum of costs, at most 1.035, in 10 s against 60 s with 8 workers. Below three
+"proved optima" of the minimum-makespan model: 368 vs 380, 340 vs 341, 514 vs 516.</p>
+<p><strong>Conclusions.</strong>
+1. SIPP removes the large-map bottleneck of the refiner, as the reference's author found.
+2. <strong>Optimise the metric you report.</strong> The same refiner made the reported metric better or worse depending only on
+   its objective.
+3. What remains of lacam3's lead is on dense maps, from LaCAM* running in parallel with refinement, and from SUO.
+   Part of the lead at equal wall time is compute: lacam3 uses 4.6–7.5 cores, ours one. Given lacam3's CPU-seconds,
+   ours closes the gap to 0.2 % on Berlin and 7 % on random-32-32-20, and not at all on maze-32-32-4
+   (<a href="../reports/gap_report.html">gap_report.md</a>).</p>
+<h2>The demo: PIBT gets stuck, LaCAM does not</h2>
+<p><a href="code/ch15_pibt_lacam.py"><code>code/ch15_pibt_lacam.py</code></a>, random-32-32-20 scenario 1, 5 s:</p>
+<table>
+<thead>
+<tr>
+<th>agents</th>
+<th>PIBT alone</th>
+<th>LaCAM</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>50, 100</td>
+<td>solved</td>
+<td>solved</td>
+</tr>
+<tr>
+<td>200, 300, 409</td>
+<td>stuck until the time limit</td>
+<td>solved, 0.002 s to 2 s</td>
+</tr>
+</tbody>
+</table>
+<h2>Large neighbourhood search</h2>
+<p><strong>MAPF-LNS</strong> (Li et al. 2021) starts from any solution. Repeatedly it picks a subset of agents (around one agent's
+path, at an intersection, or at random), deletes their paths and replans them by prioritized planning against the
+others, keeping the result if it is better. <strong>MAPF-LNS2</strong> (Li et al. 2022) starts from a plan <em>with</em> collisions and
+repairs it the same way, minimising the number of collisions. It is very strong for finding solutions on dense maps.
+lacam3 uses LNS-style refinement for quality, which is part of point 3 above.</p>
+<h2>Exercises</h2>
+<ol>
+<li>Show that PIBT never produces a vertex or swap conflict when it succeeds.</li>
+<li>Construct an instance where PIBT livelocks: two agents that push each other back and forth forever.</li>
+<li>Why does LaCAM need the constraint tree to be breadth-first in the agent order? What breaks with depth-first?</li>
+</ol>
+<h2>Mirror</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>project code</td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/cpp/include/irplan/mapf.hpp"><code>mapf.hpp</code></a> (PIBT, LaCAM, rewiring, anytime), <code>irplan_mapf</code> CLI, <code>irplan.solve_mapf</code></td>
+</tr>
+<tr>
+<td>experiment</td>
+<td><a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_bench_cpp.py"><code>mapf_bench_cpp.py</code></a> (<code>results/mapf_cpp.jsonl</code>); <a href="code/ch15_pibt_lacam.py"><code>code/ch15_pibt_lacam.py</code></a>; ir-sim runs in <a href="https://github.com/waxz/path-planner-dev/blob/main/mapf_eval.py"><code>mapf_eval.py</code></a> (8 and 32 robots, 0 contacts)</td>
+</tr>
+<tr>
+<td>what it taught us</td>
+<td>vanilla LaCAM reproduced; the metric mix-up (chapter 21, case 12); the swap operation is the gap to LaCAM*, confirmed (32/32 maps, 9 ms at 409 agents)</td>
+</tr>
+<tr>
+<td>open</td>
+<td>refinement in parallel with LaCAM* (dense maps); SUO; PIBT throughput</td>
+</tr>
+</tbody>
+</table>
+</main>
+<footer>path-planner-dev &middot; MIT licence &middot; source of this page:
+<a href="https://github.com/waxz/path-planner-dev/blob/main/docs/cookbook/15-scaling.md">docs/cookbook/15-scaling.md</a></footer>
+</body></html>
