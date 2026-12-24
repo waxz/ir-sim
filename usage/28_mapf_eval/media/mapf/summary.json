@@ -1,0 +1,266 @@
+[
+ {
+  "map": "Berlin_1_256",
+  "agents": 1000,
+  "makespan": 442,
+  "sol_lb": 1.011,
+  "seconds": 10.0,
+  "gif_kb": 439
+ },
+ {
+  "map": "Boston_0_256",
+  "agents": 1000,
+  "makespan": 508,
+  "sol_lb": 1.013,
+  "seconds": 10.0,
+  "gif_kb": 398
+ },
+ {
+  "map": "brc202d",
+  "agents": 1000,
+  "makespan": 1059,
+  "sol_lb": 1.068,
+  "seconds": 10.3,
+  "gif_kb": 212
+ },
+ {
+  "map": "Paris_1_256",
+  "agents": 1000,
+  "makespan": 529,
+  "sol_lb": 1.009,
+  "seconds": 10.1,
+  "gif_kb": 395
+ },
+ {
+  "map": "den312d",
+  "agents": 1000,
+  "makespan": 443,
+  "sol_lb": 3.906,
+  "seconds": 10.0,
+  "gif_kb": 260
+ },
+ {
+  "map": "den520d",
+  "agents": 1000,
+  "makespan": 401,
+  "sol_lb": 1.017,
+  "seconds": 10.1,
+  "gif_kb": 322
+ },
+ {
+  "map": "empty-16-16",
+  "agents": 128,
+  "makespan": 26,
+  "sol_lb": 1.184,
+  "seconds": 10.0,
+  "gif_kb": 94
+ },
+ {
+  "map": "empty-32-32",
+  "agents": 512,
+  "makespan": 64,
+  "sol_lb": 1.53,
+  "seconds": 10.0,
+  "gif_kb": 348
+ },
+ {
+  "map": "empty-48-48",
+  "agents": 1000,
+  "makespan": 121,
+  "sol_lb": 1.394,
+  "seconds": 10.0,
+  "gif_kb": 338
+ },
+ {
+  "map": "empty-8-8",
+  "agents": 32,
+  "makespan": 14,
+  "sol_lb": 1.143,
+  "seconds": 10.0,
+  "gif_kb": 32
+ },
+ {
+  "map": "ht_chantry",
+  "agents": 1000,
+  "makespan": 300,
+  "sol_lb": 1.439,
+  "seconds": 10.0,
+  "gif_kb": 296
+ },
+ {
+  "map": "ht_mansion_n",
+  "agents": 1000,
+  "makespan": 481,
+  "sol_lb": 1.535,
+  "seconds": 10.0,
+  "gif_kb": 153
+ },
+ {
+  "map": "lak303d",
+  "agents": 1000,
+  "makespan": 598,
+  "sol_lb": 1.341,
+  "seconds": 10.1,
+  "gif_kb": 360
+ },
+ {
+  "map": "lt_gallowstemplar_n",
+  "agents": 1000,
+  "makespan": 699,
+  "sol_lb": 1.832,
+  "seconds": 10.1,
+  "gif_kb": 182
+ },
+ {
+  "map": "maze-128-128-10",
+  "agents": 1000,
+  "makespan": 538,
+  "sol_lb": 1.193,
+  "seconds": 10.1,
+  "gif_kb": 501
+ },
+ {
+  "map": "maze-128-128-2",
+  "agents": 1000,
+  "makespan": 1570,
+  "sol_lb": 1.394,
+  "seconds": 10.1,
+  "gif_kb": 604
+ },
+ {
+  "map": "maze-32-32-2",
+  "agents": 333,
+  "makespan": 302,
+  "sol_lb": 3.537,
+  "seconds": 10.0,
+  "gif_kb": 311
+ },
+ {
+  "map": "maze-32-32-4",
+  "agents": 395,
+  "makespan": 2659,
+  "sol_lb": 6.399,
+  "seconds": 10.0,
+  "gif_kb": 178
+ },
+ {
+  "map": "orz900d",
+  "agents": 1000,
+  "makespan": 3262,
+  "sol_lb": 1.027,
+  "seconds": 10.6,
+  "gif_kb": 98
+ },
+ {
+  "map": "ost003d",
+  "agents": 1000,
+  "makespan": 483,
+  "sol_lb": 1.289,
+  "seconds": 10.1,
+  "gif_kb": 295
+ },
+ {
+  "map": "random-32-32-10",
+  "agents": 461,
+  "makespan": 74,
+  "sol_lb": 1.742,
+  "seconds": 10.0,
+  "gif_kb": 332
+ },
+ {
+  "map": "random-32-32-20",
+  "agents": 409,
+  "makespan": 102,
+  "sol_lb": 2.333,
+  "seconds": 10.0,
+  "gif_kb": 388
+ },
+ {
+  "map": "random-64-64-10",
+  "agents": 1000,
+  "makespan": 128,
+  "sol_lb": 1.196,
+  "seconds": 10.0,
+  "gif_kb": 361
+ },
+ {
+  "map": "random-64-64-20",
+  "agents": 1000,
+  "makespan": 163,
+  "sol_lb": 1.659,
+  "seconds": 10.0,
+  "gif_kb": 442
+ },
+ {
+  "map": "room-32-32-4",
+  "agents": 341,
+  "makespan": 201,
+  "sol_lb": 3.475,
+  "seconds": 10.0,
+  "gif_kb": 285
+ },
+ {
+  "map": "room-64-64-16",
+  "agents": 1000,
+  "makespan": 595,
+  "sol_lb": 3.796,
+  "seconds": 10.0,
+  "gif_kb": 437
+ },
+ {
+  "map": "room-64-64-8",
+  "agents": 1000,
+  "makespan": 603,
+  "sol_lb": 4.614,
+  "seconds": 10.0,
+  "gif_kb": 344
+ },
+ {
+  "map": "w_woundedcoast",
+  "agents": 1000,
+  "makespan": 1050,
+  "sol_lb": 1.05,
+  "seconds": 10.1,
+  "gif_kb": 186
+ },
+ {
+  "map": "warehouse-10-20-10-2-1",
+  "agents": 1000,
+  "makespan": 438,
+  "sol_lb": 2.32,
+  "seconds": 10.1,
+  "gif_kb": 341
+ },
+ {
+  "map": "warehouse-10-20-10-2-2",
+  "agents": 1000,
+  "makespan": 235,
+  "sol_lb": 1.05,
+  "seconds": 10.0,
+  "gif_kb": 472
+ },
+ {
+  "map": "warehouse-20-40-10-2-1",
+  "agents": 1000,
+  "makespan": 485,
+  "sol_lb": 1.25,
+  "seconds": 10.1,
+  "gif_kb": 266
+ },
+ {
+  "map": "warehouse-20-40-10-2-2",
+  "agents": 1000,
+  "makespan": 440,
+  "sol_lb": 1.005,
+  "seconds": 10.0,
+  "gif_kb": 331
+ },
+ {
+  "map": "warehouse-case-study",
+  "agents": 32,
+  "makespan": 28,
+  "sol_lb": 1.2,
+  "seconds": 10.0,
+  "gif_kb": 49
+ }
+]

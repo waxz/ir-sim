@@ -12,6 +12,22 @@ robot simulator.
 | benchmarks | ir-sim maps with execution, MovingAI optima, the lacam3 paper, CP-SAT, OR-Tools/cuOpt allocation, simulator speed | scripts in this folder, results in [`results/`](results/) |
 | book | 23 chapters with self-checking demos | [`cookbook/`](cookbook/README.md) |
 
+## Gallery
+
+32 robots in the ir-sim simulator, executing a plan from our planner in a warehouse with 1 m aisles (0 contacts):
+
+![32 robots in ir-sim](media/warehouse/warehouse_32_irsim.gif)
+
+Multi-agent plans on benchmark maps (blue: moving, gray: arrived): 1,000 agents on Berlin_1_256, and a hard maze
+where the last few agents queue through one corridor.
+
+<img src="media/mapf/Berlin_1_256.gif" width="48%"> <img src="media/mapf/maze-32-32-4.gif" width="48%">
+
+![quality per map](media/plots/quality_per_map.png)
+
+Every map, every plot, and the single-robot comparisons: **[media/README.md](media/README.md)** (regenerate with
+`python make_media.py all`).
+
 ## Results in one table
 
 | benchmark | result | source |
@@ -62,7 +78,12 @@ OR-Tools 9.15, GCC 16, CMake 4.5. cuOpt (only for `task_alloc.py cuopt`) needs a
 | `single_bench.py`, `movingai_single.py`, `movingai_cpp.py` | single-robot benchmarks |
 | `run_lacam3.py`, `mapf_bench_cpp.py`, `mapf_vs_lacam3.py`, `warehouse_vs_cpsat.py`, `scale_plan.py` | multi-robot benchmarks |
 | `task_alloc.py`, `sim_speed.py` | task allocation (OR-Tools, cuOpt); simulator speed |
+| `make_media.py`, `media/` | images, plots and animations of the results ([gallery](media/README.md)) |
 | `README.md` (below), `single_robot.md`, `reproduction.md`, `gap_report.md`, `sim_speed.md` | case files and reports |
+
+## License
+
+MIT, see [LICENSE](LICENSE).
 
 ---
 

@@ -22,6 +22,8 @@ rules. Update this chapter when a milestone changes.*
 
 ## Where we stand
 
+Pictures of everything below: the [gallery](../media/README.md).
+
 **One robot.** [`irplan`](../cpp/README.md) is the planner to use in ir-sim. Its A* runs on an inflated grid with no
 corner cutting, then a line-of-sight shortcut. It matches every MovingAI optimum, and in ir-sim it found the best
 safe path on all 30 queries. Not done: time parametrisation, car-like robots (Hybrid A*).

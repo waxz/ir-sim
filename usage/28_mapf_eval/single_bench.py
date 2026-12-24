@@ -245,9 +245,10 @@ def path_metrics(path, r, D, origin):
     }
 
 
-def execute(env, path, r, lookahead=0.15):
+def execute(env, path, r, lookahead=0.15, trace=None):
     """Path tracker at 1 m/s: projects the robot on the path and aims 0.15 m ahead along it,
-    so the follower adds little corner cutting; counts obstacle contact onsets."""
+    so the follower adds little corner cutting; counts obstacle contact onsets.
+    trace: optional list that receives the robot position at every step."""
     rob = env.robot
     rob.set_state([path[0, 0], path[0, 1], 0], init=True)
     rob.set_goal([path[-1, 0], path[-1, 1], 0], init=True)
@@ -266,6 +267,8 @@ def execute(env, path, r, lookahead=0.15):
 
     for step in range(int(t_max / dt)):
         pos = rob.state[:2, 0].astype(float)
+        if trace is not None:
+            trace.append(pos.copy())
         # projection, searched forward from the current progress only (no jumping across the path)
         best, best_s = 1e9, s_prog
         for i in range(np.searchsorted(cum, s_prog, side="right") - 1, len(seg)):
@@ -295,6 +298,14 @@ def execute(env, path, r, lookahead=0.15):
                 "contacts": contacts,
             }
     return {"arrived": False, "exec_time": None, "contacts": contacts}
+
+
+def execute_traj(env, path, r):
+    """Execute and return (positions over time, contact onsets)."""
+    trace = []
+    res = execute(env, path, r, trace=trace)
+    trace.append(env.robot.state[:2, 0].astype(float).copy())
+    return np.array(trace), res["contacts"]
 
 
 _CACHE = {}
